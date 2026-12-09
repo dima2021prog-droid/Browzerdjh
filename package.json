@@ -15,7 +15,7 @@
   "build": {
     "appId": "com.dark.browser",
     "productName": "Dark Browser",
-    "files": ["main.js", "preload.js", "renderer/**/*"],
+    "files": ["main.js", "preload.js", "index.html", "style.css", "app.js"],
     "win": {
       "target": "portable",
       "signAndEditExecutable": false
