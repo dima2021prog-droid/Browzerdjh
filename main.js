@@ -1,6 +1,7 @@
-const { app, BrowserWindow, Menu, ipcMain, session, shell, nativeTheme, dialog } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, session, shell, nativeTheme, dialog, safeStorage, clipboard, webContents } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
 
 nativeTheme.themeSource = 'dark';
 
@@ -113,6 +114,81 @@ function createWindow() {
   });
   win.on('closed', () => { win = null; });
 }
+
+
+/* ---------- локальный менеджер паролей ---------- */
+const passwordFile = () => path.join(app.getPath('userData'), 'passwords.dat');
+function readPasswords() {
+  try {
+    if (!safeStorage.isEncryptionAvailable()) return [];
+    const encrypted = fs.readFileSync(passwordFile(), 'utf8');
+    return JSON.parse(safeStorage.decryptString(Buffer.from(encrypted, 'base64')));
+  } catch (e) {
+    return [];
+  }
+}
+function writePasswords(items) {
+  if (!safeStorage.isEncryptionAvailable()) throw new Error('Системное шифрование недоступно');
+  const encrypted = safeStorage.encryptString(JSON.stringify(items)).toString('base64');
+  const file = passwordFile();
+  const temp = file + '.tmp';
+  fs.writeFileSync(temp, encrypted, { mode: 0o600 });
+  fs.renameSync(temp, file);
+}
+function validPasswordOrigin(value) {
+  try {
+    const u = new URL(value);
+    return u.protocol === 'https:' && u.origin === value;
+  } catch (e) { return false; }
+}
+ipcMain.handle('password-list', (e) => {
+  if (!win || e.sender !== win.webContents) return [];
+  return readPasswords().map(({ id, origin, username }) => ({ id, origin, username }));
+});
+ipcMain.handle('password-save', (e, input) => {
+  if (!win || e.sender !== win.webContents) return { ok: false, error: 'Нет доступа' };
+  if (!input || !validPasswordOrigin(input.origin) ||
+      typeof input.username !== 'string' || typeof input.password !== 'string' ||
+      input.username.length > 512 || !input.password.length || input.password.length > 4096) {
+    return { ok: false, error: 'Некорректные данные или небезопасный сайт' };
+  }
+  try {
+    const items = readPasswords();
+    const username = input.username.trim();
+    const existing = items.findIndex(x => x.origin === input.origin && x.username === username);
+    const item = { id: existing >= 0 ? items[existing].id : crypto.randomUUID(),
+      origin: input.origin, username, password: input.password };
+    if (existing >= 0) items[existing] = item; else items.push(item);
+    writePasswords(items);
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err.message || 'Не удалось сохранить пароль' };
+  }
+});
+ipcMain.handle('password-delete', (e, id) => {
+  if (!win || e.sender !== win.webContents || typeof id !== 'string') return false;
+  const items = readPasswords();
+  const next = items.filter(x => x.id !== id);
+  if (next.length === items.length) return false;
+  try { writePasswords(next); return true; } catch (err) { return false; }
+});
+ipcMain.handle('password-copy', (e, id) => {
+  if (!win || e.sender !== win.webContents || typeof id !== 'string') return false;
+  const item = readPasswords().find(x => x.id === id);
+  if (!item) return false;
+  clipboard.writeText(item.password);
+  return true;
+});
+ipcMain.handle('password-fill', (e, webContentsId, origin, username) => {
+  if (!win || e.sender !== win.webContents || !validPasswordOrigin(origin)) return false;
+  const target = webContents.fromId(Number(webContentsId));
+  if (!target || target.getType() !== 'webview') return false;
+  try { if (new URL(target.getURL()).origin !== origin) return false; } catch (err) { return false; }
+  const item = readPasswords().find(x => x.origin === origin && x.username === username);
+  if (!item) return false;
+  target.send('password-fill', { username: item.username, password: item.password });
+  return true;
+});
 
 ipcMain.handle('dl-list', () => [...downloads.values()].map((d) => d.info));
 ipcMain.on('dl-open', (e, id) => {
