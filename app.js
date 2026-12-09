@@ -70,7 +70,7 @@ function toast(text) {
 
 /* ---------- история, закладки, недавние ---------- */
 function addHistory(title, url) {
-  if (!url || url.startsWith('about:') || url.startsWith('data:')) return;
+  if (!url || url.startsWith('about:') || url.startsWith('data:') || url.startsWith('chrome-error:')) return;
   const list = store.get('history', []);
   if (list.length && list[0].u === url) return;
   list.unshift({ t: title || url, u: url });
@@ -108,6 +108,7 @@ function wire(tab) {
   v.addEventListener('dom-ready', () => { tab.ready = true; updateNav(); });
   v.addEventListener('page-title-updated', (e) => { tab.title = e.title; renderTabs(); });
   const nav = (url) => {
+    if (url.startsWith('chrome-error:')) return;
     tab.url = url;
     if (tab === active) {
       if (document.activeElement !== $('#urlInput')) $('#urlInput').value = url;
@@ -119,7 +120,13 @@ function wire(tab) {
   v.addEventListener('did-navigate-in-page', (e) => { if (e.isMainFrame) nav(e.url); });
   v.addEventListener('did-start-loading', () => {
     tab.loading = true;
-    if (tab === active) setLoad(true);
+    tab.err = null;
+    if (tab === active) { $('#err').classList.remove('on'); setLoad(true); }
+  });
+  v.addEventListener('did-fail-load', (e) => {
+    if (!e.isMainFrame || e.errorCode === -3) return;
+    tab.err = { url: e.validatedURL, desc: e.errorDescription, code: e.errorCode };
+    if (tab === active) activate(tab);
   });
   v.addEventListener('did-stop-loading', () => {
     tab.loading = false;
@@ -162,10 +169,29 @@ function activate(tab) {
   tabs.forEach((t) => t.view.classList.toggle('on', t === tab && !t.home));
   $('#home').classList.toggle('on', tab.home);
   $('#urlInput').value = tab.home ? '' : tab.url;
+  showErr(tab);
   setLoad(tab.loading);
   renderTabs();
   updateNav();
   updateStar();
+}
+
+function errHint(code) {
+  if (code === -105) return 'Адрес сайта не найден. Проверьте написание, интернет и DNS.';
+  if (code === -106) return 'Нет соединения с интернетом.';
+  if (code === -102 || code === -101 || code === -100 || code === -118 || code === -109) {
+    return 'Соединение не удалось или было сброшено. Возможно, сайт недоступен или заблокирован: попробуйте VPN.';
+  }
+  if (code <= -200 && code > -300) return 'Проблема с сертификатом безопасности сайта.';
+  return 'Страница не загрузилась. Попробуйте ещё раз.';
+}
+
+function showErr(tab) {
+  const on = !!tab.err && !tab.home;
+  $('#err').classList.toggle('on', on);
+  if (!on) return;
+  $('#eu').textContent = tab.err.url;
+  $('#ed').textContent = errHint(tab.err.code) + '  (' + tab.err.desc + ')';
 }
 
 function renderTabs() {
@@ -619,6 +645,14 @@ $('#bBack').addEventListener('click', goBack);
 $('#bFwd').addEventListener('click', goFwd);
 $('#bReload').addEventListener('click', reload);
 $('#bHome').addEventListener('click', goHome);
+$('#eRetry').addEventListener('click', () => {
+  if (!active || !active.err) return;
+  const u = active.err.url;
+  active.err = null;
+  $('#err').classList.remove('on');
+  active.view.src = u;
+  safe(() => active.view.loadURL(u));
+});
 $('#bStar').addEventListener('click', toggleBookmark);
 $('#bDl').addEventListener('click', showDownloads);
 $('#bExt').addEventListener('click', showExtensions);

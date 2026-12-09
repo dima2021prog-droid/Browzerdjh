@@ -4,6 +4,11 @@ const fs = require('fs');
 
 nativeTheme.themeSource = 'dark';
 
+// обычный «браузерный» user-agent без слова Electron
+app.userAgentFallback = app.userAgentFallback
+  .replace(/\s*Electron\/\S+/i, '')
+  .replace(/\s*dark-browser\/\S+/i, '');
+
 let win = null;
 let blockOn = true;
 let nextId = 1;
@@ -102,6 +107,9 @@ function createWindow() {
     }
   });
   win.loadFile(path.join(__dirname, 'index.html'));
+  win.webContents.on('before-input-event', (e, input) => {
+    if (input.type === 'keyDown' && input.key === 'F12') win.webContents.toggleDevTools();
+  });
   win.on('closed', () => { win = null; });
 }
 
@@ -210,6 +218,9 @@ app.on('web-contents-created', (e, contents) => {
       if (input.control && ['t', 'w', 'l', 'f', 'r'].includes(k)) {
         ev.preventDefault();
         send('shortcut', k);
+      } else if (input.key === 'F12') {
+        ev.preventDefault();
+        contents.toggleDevTools();
       } else if (input.key === 'F5') {
         ev.preventDefault();
         send('shortcut', 'r');

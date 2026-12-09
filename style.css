@@ -124,3 +124,11 @@ webview.on { visibility: visible; pointer-events: auto; }
 
 ::-webkit-scrollbar { width: 8px; }
 ::-webkit-scrollbar-thumb { background: #2a2a2a; border-radius: 4px; }
+
+/* ошибка загрузки */
+#err { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: #000; z-index: 4; text-align: center; padding: 24px; }
+#err.on { display: flex; }
+.eb { max-width: 520px; }
+.et { font-size: 24px; margin-bottom: 14px; }
+#eu { font-size: 13px; color: var(--sub); word-break: break-all; }
+#ed { font-size: 14px; margin: 16px 0 22px; line-height: 1.5; color: #ccc; }
