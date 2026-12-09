@@ -529,6 +529,20 @@ async function renderExtensions(body) {
   note.style.cssText = 'margin:4px 4px 12px;font-size:12px;color:#8a8a8a;line-height:1.4';
   note.textContent = 'Подходят распакованные расширения Chrome: папка, где лежит manifest.json. Работает не всё: Electron поддерживает лишь часть функций расширений.';
   body.appendChild(note);
+  const store = el('div');
+  store.style.cssText = 'display:flex;gap:8px;margin:0 4px 12px';
+  const inp = el('input');
+  inp.placeholder = 'Ссылка из Chrome Web Store';
+  inp.style.cssText = 'flex:1;min-width:0;height:36px;border:0;outline:0;border-radius:18px;background:#1c1c1e;color:#fff;padding:0 14px;font:inherit;font-size:13px';
+  const go = pbtn('Установить', true, async () => {
+    if (!inp.value.trim()) return;
+    toast('Скачиваю…');
+    const r = await window.api.extStore(inp.value);
+    if (r && r.ok) { toast('Расширение установлено'); drawerRender(); }
+    else toast((r && r.error) || 'Ошибка');
+  });
+  store.append(inp, go);
+  body.appendChild(store);
   let list = [];
   try { list = await window.api.extList(); } catch (e) { list = []; }
   if (!list.length) {

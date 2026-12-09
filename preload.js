@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('api', {
   clearData: () => ipcRenderer.invoke('clear-data'),
   extList: () => ipcRenderer.invoke('ext-list'),
   extAdd: () => ipcRenderer.invoke('ext-add'),
+  extStore: (u) => ipcRenderer.invoke('ext-store', u),
   extRemove: (id) => ipcRenderer.invoke('ext-remove', id),
   extPopup: (id) => ipcRenderer.send('ext-popup', id)
 });

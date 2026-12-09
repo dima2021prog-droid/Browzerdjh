@@ -178,6 +178,18 @@ ipcMain.handle('ext-add', async () => {
     return { ok: false, error: 'Не удалось загрузить: ' + e.message };
   }
 });
+ipcMain.handle('ext-store', async (e, input) => {
+  try {
+    const dir = await require('./webstore').installFromStore(input, path.join(app.getPath('userData'), 'extensions'));
+    await session.defaultSession.loadExtension(dir, { allowFileAccess: true });
+    const list = readExt();
+    if (!list.includes(dir)) list.push(dir);
+    writeExt(list);
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: 'Не удалось установить: ' + err.message };
+  }
+});
 ipcMain.handle('ext-remove', async (e, id) => {
   const ses = session.defaultSession;
   const x = ses.getAllExtensions().find((y) => y.id === id);
