@@ -117,8 +117,15 @@ function wire(tab) {
       updateStar();
     }
   };
-  v.addEventListener('did-navigate', (e) => nav(e.url));
-  v.addEventListener('did-navigate-in-page', (e) => { if (e.isMainFrame) nav(e.url); });
+  v.addEventListener('did-navigate', (e) => {
+    nav(e.url);
+    addHistory(safe(() => v.getTitle(), e.url), e.url);
+  });
+  v.addEventListener('did-navigate-in-page', (e) => {
+    if (!e.isMainFrame) return;
+    nav(e.url);
+    addHistory(safe(() => v.getTitle(), e.url), e.url);
+  });
   v.addEventListener('did-start-loading', () => {
     tab.loading = true;
     tab.err = null;
@@ -133,7 +140,6 @@ function wire(tab) {
     tab.loading = false;
     if (tab === active) setLoad(false);
     const url = safe(() => v.getURL(), '');
-    addHistory(safe(() => v.getTitle(), url), url);
     updateNav();
   });
   v.addEventListener('focus', () => { closeMenu(); });
