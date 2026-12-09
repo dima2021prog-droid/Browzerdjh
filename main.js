@@ -135,6 +135,45 @@ ipcMain.on('dl-delete', (e, id) => {
   downloads.delete(id);
   send('dl-removed', id);
 });
+/* ---------- история браузера ---------- */
+const historyFile = () => path.join(app.getPath('userData'), 'history.json');
+function readHistory() {
+  try {
+    const data = JSON.parse(fs.readFileSync(historyFile(), 'utf8'));
+    return Array.isArray(data) ? data : [];
+  } catch (e) {
+    return [];
+  }
+}
+function writeHistory(list) {
+  const file = historyFile();
+  const temp = file + '.tmp';
+  fs.writeFileSync(temp, JSON.stringify(list.slice(0, 300)), 'utf8');
+  fs.renameSync(temp, file);
+}
+ipcMain.handle('history-list', () => readHistory());
+ipcMain.on('history-add', (e, item) => {
+  if (!item || typeof item.u !== 'string' || !/^https?:\/\//i.test(item.u)) return;
+  const list = readHistory();
+  if (list.length && list[0].u === item.u) return;
+  list.unshift({ t: String(item.t || item.u).slice(0, 500), u: item.u.slice(0, 4096) });
+  try { writeHistory(list); } catch (err) { console.error('history save failed:', err); }
+});
+ipcMain.on('history-delete', (e, url) => {
+  try { writeHistory(readHistory().filter((item) => item.u !== url)); }
+  catch (err) { console.error('history delete failed:', err); }
+});
+ipcMain.on('history-clear', () => {
+  try { writeHistory([]); }
+  catch (err) { console.error('history clear failed:', err); }
+});
+ipcMain.on('history-import', (e, items) => {
+  if (fs.existsSync(historyFile()) || !Array.isArray(items)) return;
+  const valid = items.filter((item) => item && typeof item.u === 'string' && /^https?:\/\//i.test(item.u))
+    .slice(0, 300).map((item) => ({ t: String(item.t || item.u).slice(0, 500), u: item.u.slice(0, 4096) }));
+  try { writeHistory(valid); } catch (err) { console.error('history import failed:', err); }
+});
+
 /* ---------- расширения ---------- */
 const extFile = () => path.join(app.getPath('userData'), 'extensions.json');
 function readExt() {
