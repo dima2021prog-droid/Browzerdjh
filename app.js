@@ -30,6 +30,7 @@ const ICONS = {
   copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>',
   trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  puzzle: '<path d="M10 4a2 2 0 1 1 4 0v2h4v4h-2a2 2 0 1 0 0 4h2v4H5v-4h2a2 2 0 1 0 0-4H5V6h5z"/>',
   up: '<path d="M6 15l6-6 6 6"/>',
   down: '<path d="M6 9l6 6 6-6"/>'
 };
@@ -325,7 +326,7 @@ function buildMenu() {
     ['search', 'Поиск', openFind],
     ['copy', 'Копировать', copyUrl],
     ['trash', 'Очистить', clearAll],
-    ['reload', 'Обновить', reload],
+    ['puzzle', 'Дополнения', showExtensions],
     ['download', 'Загрузки', showDownloads]
   ].forEach((x) => grid.appendChild(menuIconBtn(x[0], x[1], x[2])));
   m.appendChild(grid);
@@ -496,6 +497,49 @@ function renderDownloads(body) {
 
 function showDownloads() { openDrawer('Загрузки', renderDownloads); }
 
+/* ---------- дополнения ---------- */
+async function renderExtensions(body) {
+  const note = el('div');
+  note.style.cssText = 'margin:4px 4px 12px;font-size:12px;color:#8a8a8a;line-height:1.4';
+  note.textContent = 'Подходят распакованные расширения Chrome: папка, где лежит manifest.json. Работает не всё: Electron поддерживает лишь часть функций расширений.';
+  body.appendChild(note);
+  let list = [];
+  try { list = await window.api.extList(); } catch (e) { list = []; }
+  if (!list.length) {
+    const e = el('div', 'empty');
+    e.textContent = 'Расширений нет';
+    body.appendChild(e);
+    return;
+  }
+  list.forEach((x) => {
+    const row = el('div', 'row');
+    const n = el('div', 'n');
+    n.textContent = x.name;
+    const i = el('div', 'i');
+    i.textContent = 'v' + x.version + (x.description ? ' · ' + x.description : '');
+    const btns = el('div', 'btns');
+    if (x.popup) btns.appendChild(pbtn('Окно', true, () => window.api.extPopup(x.id)));
+    btns.appendChild(pbtn('Удалить', false, async () => {
+      await window.api.extRemove(x.id);
+      toast('Расширение удалено');
+      drawerRender();
+    }));
+    row.append(n, i, btns);
+    body.appendChild(row);
+  });
+}
+
+function showExtensions() {
+  const add = el('button', 'dtext');
+  add.textContent = '+ Добавить';
+  add.addEventListener('click', async () => {
+    const r = await window.api.extAdd();
+    if (r && r.error) toast(r.error);
+    else if (r && r.ok) { toast('Расширение добавлено'); drawerRender(); }
+  });
+  openDrawer('Дополнения', renderExtensions, add);
+}
+
 /* ---------- поиск по странице ---------- */
 function openFind() {
   if (!active || active.home) { toast('Сначала откройте страницу'); return; }
@@ -577,6 +621,7 @@ $('#bReload').addEventListener('click', reload);
 $('#bHome').addEventListener('click', goHome);
 $('#bStar').addEventListener('click', toggleBookmark);
 $('#bDl').addEventListener('click', showDownloads);
+$('#bExt').addEventListener('click', showExtensions);
 $('#bMenu').addEventListener('click', (e) => { e.stopPropagation(); openMenu(); });
 $('#findUp').addEventListener('click', () => findNext(false));
 $('#findDown').addEventListener('click', () => findNext(true));

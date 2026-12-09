@@ -12,5 +12,9 @@ contextBridge.exposeInMainWorld('api', {
   dlCancel: (id) => ipcRenderer.send('dl-cancel', id),
   dlDelete: (id) => ipcRenderer.send('dl-delete', id),
   setBlock: (v) => ipcRenderer.send('set-block', v),
-  clearData: () => ipcRenderer.invoke('clear-data')
+  clearData: () => ipcRenderer.invoke('clear-data'),
+  extList: () => ipcRenderer.invoke('ext-list'),
+  extAdd: () => ipcRenderer.invoke('ext-add'),
+  extRemove: (id) => ipcRenderer.invoke('ext-remove', id),
+  extPopup: (id) => ipcRenderer.send('ext-popup', id)
 });

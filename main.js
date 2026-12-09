@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, ipcMain, session, shell, nativeTheme } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, session, shell, nativeTheme, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -126,6 +126,71 @@ ipcMain.on('dl-delete', (e, id) => {
   downloads.delete(id);
   send('dl-removed', id);
 });
+/* ---------- расширения ---------- */
+const extFile = () => path.join(app.getPath('userData'), 'extensions.json');
+function readExt() {
+  try { return JSON.parse(fs.readFileSync(extFile(), 'utf8')); } catch (e) { return []; }
+}
+function writeExt(list) {
+  try { fs.writeFileSync(extFile(), JSON.stringify(list)); } catch (e) { /* ignore */ }
+}
+async function loadSaved() {
+  for (const p of readExt()) {
+    try { await session.defaultSession.loadExtension(p, { allowFileAccess: true }); }
+    catch (e) { console.log('extension failed:', p, e.message); }
+  }
+}
+function popupOf(x) {
+  const m = x.manifest || {};
+  return (m.action && m.action.default_popup) || (m.browser_action && m.browser_action.default_popup) || '';
+}
+function extInfo(x) {
+  const d = x.manifest && x.manifest.description ? String(x.manifest.description) : '';
+  return {
+    id: x.id,
+    name: x.name,
+    version: x.version,
+    description: d.startsWith('__MSG') ? '' : d,
+    popup: !!popupOf(x)
+  };
+}
+ipcMain.handle('ext-list', () => session.defaultSession.getAllExtensions().map(extInfo));
+ipcMain.handle('ext-add', async () => {
+  const r = await dialog.showOpenDialog(win, { title: 'Папка с расширением', properties: ['openDirectory'] });
+  if (r.canceled || !r.filePaths.length) return { ok: false };
+  const dir = r.filePaths[0];
+  if (!fs.existsSync(path.join(dir, 'manifest.json'))) return { ok: false, error: 'В этой папке нет manifest.json' };
+  try {
+    await session.defaultSession.loadExtension(dir, { allowFileAccess: true });
+    const list = readExt();
+    if (!list.includes(dir)) list.push(dir);
+    writeExt(list);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: 'Не удалось загрузить: ' + e.message };
+  }
+});
+ipcMain.handle('ext-remove', async (e, id) => {
+  const ses = session.defaultSession;
+  const x = ses.getAllExtensions().find((y) => y.id === id);
+  if (!x) return false;
+  writeExt(readExt().filter((p) => p !== x.path));
+  try { await ses.removeExtension(id); } catch (err) { /* ignore */ }
+  return true;
+});
+ipcMain.on('ext-popup', (e, id) => {
+  const ses = session.defaultSession;
+  const x = ses.getAllExtensions().find((y) => y.id === id);
+  if (!x) return;
+  const popup = popupOf(x);
+  if (!popup) return;
+  const w = new BrowserWindow({
+    width: 420, height: 600, parent: win, backgroundColor: '#ffffff',
+    autoHideMenuBar: true, webPreferences: { session: ses }
+  });
+  w.loadURL('chrome-extension://' + id + '/' + popup).catch(() => {});
+});
+
 ipcMain.on('set-block', (e, v) => { blockOn = !!v; });
 ipcMain.handle('clear-data', async () => {
   await session.defaultSession.clearStorageData();
@@ -159,9 +224,10 @@ app.on('web-contents-created', (e, contents) => {
   }
 });
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   Menu.setApplicationMenu(null);
   attach(session.defaultSession);
+  await loadSaved();
   createWindow();
 });
 
