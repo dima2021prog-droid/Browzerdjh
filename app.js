@@ -1,0 +1,628 @@
+'use strict';
+
+/* ---------- утилиты ---------- */
+const $ = (s, r) => (r || document).querySelector(s);
+const el = (tag, cls, html) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (html !== undefined) e.innerHTML = html;
+  return e;
+};
+const safe = (fn, d) => { try { return fn(); } catch (e) { return d; } };
+
+const store = {
+  get(k, d) {
+    try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; }
+  },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* ignore */ } }
+};
+
+const ICONS = {
+  back: '<path d="M15 5l-7 7 7 7"/>',
+  fwd: '<path d="M9 5l7 7-7 7"/>',
+  reload: '<path d="M20 12a8 8 0 1 1-2.5-5.8M20 4v5h-5"/>',
+  home: '<path d="M4 11l8-7 8 7M6 10v10h12V10"/>',
+  star: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  download: '<path d="M12 3v12m0 0l-4-4m4 4l4-4M5 20h14"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  search: '<circle cx="11" cy="11" r="6"/><path d="M16 16l5 5"/>',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>',
+  trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+  close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  up: '<path d="M6 15l6-6 6 6"/>',
+  down: '<path d="M6 9l6 6 6-6"/>'
+};
+function icon(name, size) {
+  const s = size || 20;
+  return '<svg viewBox="0 0 24 24" width="' + s + '" height="' + s +
+    '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
+    ICONS[name] + '</svg>';
+}
+
+const ENGINES = {
+  'DuckDuckGo': 'https://duckduckgo.com/?q=',
+  'Google': 'https://www.google.com/search?q=',
+  'Bing': 'https://www.bing.com/search?q=',
+  'Brave Search': 'https://search.brave.com/search?q=',
+  'Yandex': 'https://yandex.ru/search/?text='
+};
+
+/* ---------- состояние ---------- */
+let engine = store.get('engine', 'DuckDuckGo');
+let blockOn = store.get('block', true);
+let blocked = store.get('blocked', 0);
+const tabs = [];
+let active = null;
+let nextTab = 1;
+const dls = new Map();
+const seenDl = new Set();
+let drawerRender = null;
+
+function toast(text) {
+  const t = $('#toast');
+  t.textContent = text;
+  t.style.display = 'block';
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => { t.style.display = 'none'; }, 2200);
+}
+
+/* ---------- история, закладки, недавние ---------- */
+function addHistory(title, url) {
+  if (!url || url.startsWith('about:') || url.startsWith('data:')) return;
+  const list = store.get('history', []);
+  if (list.length && list[0].u === url) return;
+  list.unshift({ t: title || url, u: url });
+  store.set('history', list.slice(0, 300));
+}
+function addRecent(q) {
+  const list = store.get('recent', []).filter((x) => x !== q);
+  list.unshift(q);
+  store.set('recent', list.slice(0, 15));
+}
+function isBookmarked(url) {
+  return store.get('bookmarks', []).some((b) => b.u === url);
+}
+function toggleBookmark() {
+  if (!active || active.home || !active.url) { toast('Сначала откройте страницу'); return; }
+  let list = store.get('bookmarks', []);
+  if (isBookmarked(active.url)) {
+    list = list.filter((b) => b.u !== active.url);
+    toast('Удалено из закладок');
+  } else {
+    list.unshift({ t: active.title || active.url, u: active.url });
+    toast('Добавлено в закладки');
+  }
+  store.set('bookmarks', list);
+  updateStar();
+}
+function updateStar() {
+  const on = !!(active && !active.home && active.url && isBookmarked(active.url));
+  $('#bStar').classList.toggle('on', on);
+}
+
+/* ---------- вкладки ---------- */
+function wire(tab) {
+  const v = tab.view;
+  v.addEventListener('dom-ready', () => { tab.ready = true; updateNav(); });
+  v.addEventListener('page-title-updated', (e) => { tab.title = e.title; renderTabs(); });
+  const nav = (url) => {
+    tab.url = url;
+    if (tab === active) {
+      if (document.activeElement !== $('#urlInput')) $('#urlInput').value = url;
+      updateNav();
+      updateStar();
+    }
+  };
+  v.addEventListener('did-navigate', (e) => nav(e.url));
+  v.addEventListener('did-navigate-in-page', (e) => { if (e.isMainFrame) nav(e.url); });
+  v.addEventListener('did-start-loading', () => {
+    tab.loading = true;
+    if (tab === active) setLoad(true);
+  });
+  v.addEventListener('did-stop-loading', () => {
+    tab.loading = false;
+    if (tab === active) setLoad(false);
+    const url = safe(() => v.getURL(), '');
+    addHistory(safe(() => v.getTitle(), url), url);
+    updateNav();
+  });
+  v.addEventListener('focus', () => { closeMenu(); });
+  v.addEventListener('found-in-page', (e) => {
+    const r = e.result;
+    if (r) $('#findCount').textContent = r.matches ? r.activeMatchOrdinal + '/' + r.matches : '0';
+  });
+}
+
+function newTab(url) {
+  const view = document.createElement('webview');
+  $('#views').appendChild(view);
+  const tab = { id: nextTab++, view, home: !url, title: '', url: url || '', ready: false, loading: false };
+  tabs.push(tab);
+  wire(tab);
+  if (url) view.src = url;
+  activate(tab);
+  if (!url) setTimeout(() => $('#homeInput').focus(), 50);
+  return tab;
+}
+
+function closeTab(tab) {
+  const i = tabs.indexOf(tab);
+  if (i < 0) return;
+  tabs.splice(i, 1);
+  tab.view.remove();
+  if (!tabs.length) { newTab(); return; }
+  if (active === tab) activate(tabs[Math.min(i, tabs.length - 1)]);
+  else renderTabs();
+}
+
+function activate(tab) {
+  active = tab;
+  tabs.forEach((t) => t.view.classList.toggle('on', t === tab && !t.home));
+  $('#home').classList.toggle('on', tab.home);
+  $('#urlInput').value = tab.home ? '' : tab.url;
+  setLoad(tab.loading);
+  renderTabs();
+  updateNav();
+  updateStar();
+}
+
+function renderTabs() {
+  const box = $('#tabs');
+  box.innerHTML = '';
+  tabs.forEach((t) => {
+    const d = el('div', 'tab' + (t === active ? ' on' : ''));
+    const s = el('span', 'tt');
+    s.textContent = t.home ? 'Новая вкладка' : (t.title || t.url || 'Загрузка…');
+    const x = el('button', 'tx', icon('close', 12));
+    x.addEventListener('click', (e) => { e.stopPropagation(); closeTab(t); });
+    d.append(s, x);
+    d.addEventListener('click', () => activate(t));
+    d.addEventListener('auxclick', (e) => { if (e.button === 1) closeTab(t); });
+    box.appendChild(d);
+  });
+  const p = el('button', 'tplus', icon('plus', 16));
+  p.title = 'Новая вкладка (Ctrl+T)';
+  p.addEventListener('click', () => newTab());
+  box.appendChild(p);
+}
+
+function setLoad(on) {
+  const b = $('#loadbar');
+  if (on) { b.style.opacity = '1'; b.style.width = '70%'; }
+  else { b.style.width = '100%'; setTimeout(() => { b.style.opacity = '0'; b.style.width = '0'; }, 250); }
+}
+
+function updateNav() {
+  const t = active;
+  if (!t) return;
+  $('#bBack').disabled = t.home || !t.ready || !safe(() => t.view.canGoBack(), false);
+  $('#bFwd').disabled = t.home || !t.ready || !safe(() => t.view.canGoForward(), false);
+}
+
+/* ---------- переходы ---------- */
+function resolve(input) {
+  const t = (input || '').trim();
+  if (!t) return null;
+  if (/^https?:\/\//i.test(t)) return t;
+  if (/^localhost(:\d+)?(\/.*)?$/i.test(t)) return 'http://' + t;
+  if (!t.includes(' ') && /^[\w-]+(\.[\w-]+)+(:\d+)?(\/.*)?$/.test(t)) return 'https://' + t;
+  return (ENGINES[engine] || ENGINES['DuckDuckGo']) + encodeURIComponent(t);
+}
+
+function go(input, remember) {
+  const url = resolve(input);
+  if (!url || !active) return;
+  if (remember) addRecent(input.trim());
+  active.home = false;
+  active.url = url;
+  active.view.src = url;
+  $('#homeInput').value = '';
+  activate(active);
+}
+
+function goHome() { active.home = true; activate(active); }
+function reload() { if (!active.home && active.ready) safe(() => active.view.reload()); }
+function goBack() { if (!active.home && safe(() => active.view.canGoBack(), false)) active.view.goBack(); }
+function goFwd() { if (!active.home && safe(() => active.view.canGoForward(), false)) active.view.goForward(); }
+
+/* ---------- недавние запросы ---------- */
+function attachRecent(input) {
+  const dd = el('div', 'dd');
+  input.closest('.pill').appendChild(dd);
+  function render() {
+    const q = input.value.trim().toLowerCase();
+    let items = store.get('recent', []);
+    if (q && !/^https?:/.test(q)) items = items.filter((x) => x.toLowerCase().includes(q));
+    items = items.slice(0, 8);
+    dd.innerHTML = '';
+    if (!items.length) { dd.style.display = 'none'; return; }
+    items.forEach((x) => {
+      const d = el('div', 'ddi', icon('clock', 18));
+      const s = el('span');
+      s.textContent = x;
+      d.appendChild(s);
+      d.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        dd.style.display = 'none';
+        input.blur();
+        go(x, true);
+      });
+      dd.appendChild(d);
+    });
+    dd.style.display = 'block';
+  }
+  input.addEventListener('focus', () => { input.select(); render(); });
+  input.addEventListener('input', render);
+  input.addEventListener('blur', () => { dd.style.display = 'none'; });
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      dd.style.display = 'none';
+      const v = input.value;
+      input.blur();
+      go(v, true);
+    } else if (e.key === 'Escape') {
+      input.blur();
+    }
+  });
+}
+
+/* ---------- меню ---------- */
+function closeMenu() { $('#menu').classList.remove('on'); }
+
+function menuIconBtn(name, label, fn) {
+  const g = el('div', 'gi');
+  const c = el('div', 'c', icon(name, 24));
+  const l = el('div');
+  l.textContent = label;
+  g.append(c, l);
+  g.addEventListener('click', () => { closeMenu(); fn(); });
+  return g;
+}
+
+function tile(title, valueFn, activeFn, onClick) {
+  const t = el('div', 'tile');
+  const top = el('div', 'tl');
+  const a = el('span');
+  a.textContent = title;
+  const dot = el('span', 'dot');
+  dot.style.width = '8px';
+  dot.style.height = '8px';
+  top.append(a, dot);
+  const v = el('div', 'tv');
+  t.append(top, v);
+  function refresh() {
+    const on = activeFn();
+    t.classList.toggle('on', on);
+    dot.style.visibility = on ? 'visible' : 'hidden';
+    v.textContent = valueFn();
+  }
+  t.addEventListener('click', () => { onClick(); refresh(); });
+  refresh();
+  return t;
+}
+
+function openMenu() {
+  const m = $('#menu');
+  if (m.classList.contains('on')) { closeMenu(); return; }
+  buildMenu();
+  m.classList.add('on');
+}
+
+function buildMenu() {
+  const m = $('#menu');
+  m.innerHTML = '';
+  const title = el('div', 'mt');
+  title.textContent = 'Меню';
+  m.appendChild(title);
+
+  const grid = el('div', 'grid');
+  [
+    ['star', 'Закладки', showBookmarks],
+    ['plus', 'В закладки', toggleBookmark],
+    ['clock', 'История', showHistory],
+    ['search', 'Поиск', openFind],
+    ['copy', 'Копировать', copyUrl],
+    ['trash', 'Очистить', clearAll],
+    ['reload', 'Обновить', reload],
+    ['download', 'Загрузки', showDownloads]
+  ].forEach((x) => grid.appendChild(menuIconBtn(x[0], x[1], x[2])));
+  m.appendChild(grid);
+
+  const tiles = el('div', 'tiles');
+  tiles.append(
+    tile('БЛОК ТРЕКЕРОВ', () => (blockOn ? 'ВКЛ' : 'ВЫКЛ'), () => blockOn, () => {
+      blockOn = !blockOn;
+      store.set('block', blockOn);
+      window.api.setBlock(blockOn);
+    }),
+    tile('НОВАЯ ВКЛАДКА', () => 'Ctrl+T', () => false, () => { closeMenu(); newTab(); }),
+    tile('ПОИСКОВИК', () => engine, () => false, () => buildEngines()),
+    tile('ЗАБЛОКИРОВАНО', () => String(blocked), () => false, () => {})
+  );
+  m.appendChild(tiles);
+}
+
+function buildEngines() {
+  const m = $('#menu');
+  m.innerHTML = '';
+  const title = el('div', 'mt');
+  const back = el('button', 'ib', icon('back', 20));
+  back.addEventListener('click', buildMenu);
+  const tt = el('span');
+  tt.textContent = 'Поисковик';
+  title.append(back, tt);
+  m.appendChild(title);
+  Object.keys(ENGINES).forEach((name) => {
+    const row = el('div', 'eng');
+    const r = el('span', 'r' + (name === engine ? ' on' : ''));
+    const n = el('span');
+    n.textContent = name;
+    row.append(r, n);
+    row.addEventListener('click', () => { engine = name; store.set('engine', name); buildMenu(); });
+    m.appendChild(row);
+  });
+}
+
+/* ---------- боковая панель ---------- */
+function closeDrawer() {
+  $('#drawer').classList.remove('on');
+  drawerRender = null;
+}
+
+function openDrawer(title, render, extra) {
+  const d = $('#drawer');
+  d.innerHTML = '';
+  const h = el('div', 'dh');
+  const t = el('div', 'dt');
+  t.textContent = title;
+  h.appendChild(t);
+  if (extra) h.appendChild(extra);
+  const c = el('button', 'ib', icon('close', 18));
+  c.addEventListener('click', closeDrawer);
+  h.appendChild(c);
+  const body = el('div', 'db');
+  d.append(h, body);
+  drawerRender = () => { body.innerHTML = ''; render(body); };
+  drawerRender();
+  d.classList.add('on');
+}
+
+function listDrawer(title, key, withClear) {
+  let extra = null;
+  if (withClear) {
+    extra = el('button', 'dtext');
+    extra.textContent = 'Очистить';
+    extra.addEventListener('click', () => { store.set(key, []); drawerRender(); });
+  }
+  openDrawer(title, (body) => {
+    const list = store.get(key, []);
+    if (!list.length) {
+      const e = el('div', 'empty');
+      e.textContent = 'Пусто';
+      body.appendChild(e);
+      return;
+    }
+    list.forEach((it) => {
+      const row = el('div', 'row link');
+      const box = el('div', 'tx2');
+      const n = el('div', 'n');
+      n.textContent = it.t;
+      const i = el('div', 'i');
+      i.textContent = it.u;
+      box.append(n, i);
+      const x = el('button', 'ib', icon('close', 16));
+      x.title = 'Удалить';
+      x.addEventListener('click', (e) => {
+        e.stopPropagation();
+        store.set(key, store.get(key, []).filter((y) => y.u !== it.u));
+        drawerRender();
+        updateStar();
+      });
+      row.append(box, x);
+      row.addEventListener('click', () => { closeDrawer(); go(it.u, false); });
+      body.appendChild(row);
+    });
+  }, extra);
+}
+function showBookmarks() { listDrawer('Закладки', 'bookmarks', false); }
+function showHistory() { listDrawer('История', 'history', true); }
+
+/* ---------- загрузки ---------- */
+function fmt(n) {
+  if (!n || n < 0) return '0 Б';
+  const u = ['Б', 'КБ', 'МБ', 'ГБ'];
+  let i = 0;
+  while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
+  return (i === 0 ? Math.round(n) : n.toFixed(1)) + ' ' + u[i];
+}
+
+function dlAction(name) {
+  const ext = (name.split('.').pop() || '').toLowerCase();
+  if (['exe', 'msi', 'msix'].includes(ext)) return 'Установить';
+  if (['mp3', 'm4a', 'ogg', 'oga', 'wav', 'flac', 'aac', 'opus'].includes(ext)) return 'Слушать';
+  if (['mp4', 'mkv', 'webm', 'avi', 'mov', '3gp'].includes(ext)) return 'Смотреть';
+  return 'Открыть';
+}
+
+function pbtn(text, filled, fn) {
+  const b = el('button', 'pb' + (filled ? ' f' : ''));
+  b.textContent = text;
+  b.addEventListener('click', fn);
+  return b;
+}
+
+function renderDownloads(body) {
+  const list = [...dls.values()].sort((a, b) => b.id - a.id);
+  if (!list.length) {
+    const e = el('div', 'empty');
+    e.textContent = 'Пока ничего не скачано';
+    body.appendChild(e);
+    return;
+  }
+  list.forEach((d) => {
+    const row = el('div', 'row');
+    const n = el('div', 'n');
+    n.textContent = d.name;
+    const i = el('div', 'i');
+    row.append(n, i);
+    const btns = el('div', 'btns');
+    const running = d.state === 'progressing' || d.state === 'paused';
+    if (running) {
+      const bar = el('div', 'bar' + (d.total > 0 ? '' : ' ind'));
+      const fill = el('div');
+      fill.style.width = d.total > 0 ? Math.min(100, Math.round(d.received * 100 / d.total)) + '%' : '';
+      bar.appendChild(fill);
+      row.appendChild(bar);
+      i.textContent = (d.state === 'paused' ? 'Пауза · ' : '') +
+        (d.total > 0 ? Math.round(d.received * 100 / d.total) + '%  ·  ' + fmt(d.received) + ' из ' + fmt(d.total) : fmt(d.received));
+      btns.appendChild(pbtn('Отмена', false, () => window.api.dlCancel(d.id)));
+    } else if (d.state === 'completed') {
+      i.textContent = fmt(d.total || d.received);
+      btns.append(
+        pbtn(dlAction(d.name), true, () => window.api.dlOpen(d.id)),
+        pbtn('В папке', false, () => window.api.dlShow(d.id)),
+        pbtn('Удалить', false, () => window.api.dlDelete(d.id))
+      );
+    } else {
+      i.textContent = d.state === 'cancelled' ? 'Отменено' : 'Ошибка загрузки';
+      btns.appendChild(pbtn('Удалить', false, () => window.api.dlDelete(d.id)));
+    }
+    row.appendChild(btns);
+    body.appendChild(row);
+  });
+}
+
+function showDownloads() { openDrawer('Загрузки', renderDownloads); }
+
+/* ---------- поиск по странице ---------- */
+function openFind() {
+  if (!active || active.home) { toast('Сначала откройте страницу'); return; }
+  $('#find').classList.add('on');
+  $('#findInput').focus();
+  $('#findInput').select();
+}
+function closeFind() {
+  $('#find').classList.remove('on');
+  $('#findCount').textContent = '';
+  if (active && !active.home) safe(() => active.view.stopFindInPage('clearSelection'));
+}
+function findNext(forward) {
+  const q = $('#findInput').value;
+  if (!q || !active || active.home) return;
+  safe(() => active.view.findInPage(q, { forward, findNext: true }));
+}
+
+/* ---------- прочее ---------- */
+function copyUrl() {
+  if (!active || active.home || !active.url) { toast('Сначала откройте страницу'); return; }
+  const done = () => toast('Ссылка скопирована');
+  if (navigator.clipboard) navigator.clipboard.writeText(active.url).then(done, () => toast('Не удалось скопировать'));
+  else toast('Не удалось скопировать');
+}
+
+async function clearAll() {
+  await window.api.clearData();
+  store.set('history', []);
+  store.set('recent', []);
+  toast('Данные очищены');
+}
+
+function updateBlockedText() {
+  $('#blockedText').textContent = 'ТРЕКЕРОВ ЗАБЛОКИРОВАНО  ·  ' + blocked;
+}
+
+function tick() {
+  const d = new Date();
+  $('#clock').textContent = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  $('#date').textContent = d.toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
+}
+
+function shortcut(k) {
+  if (k === 't') newTab();
+  else if (k === 'w') closeTab(active);
+  else if (k === 'l') { if (active.home) $('#homeInput').focus(); else $('#urlInput').focus(); }
+  else if (k === 'f') openFind();
+  else if (k === 'r') reload();
+  else if (k === 'back') goBack();
+  else if (k === 'forward') goFwd();
+}
+
+/* ---------- запуск ---------- */
+document.querySelectorAll('[data-icon]').forEach((e) => { e.innerHTML = icon(e.dataset.icon, e.id.startsWith('find') ? 18 : 20); });
+
+[
+  ['G', 'Google', 'https://www.google.com'],
+  ['Y', 'YouTube', 'https://www.youtube.com'],
+  ['W', 'Wikipedia', 'https://ru.wikipedia.org'],
+  ['D', 'DuckDuckGo', 'https://duckduckgo.com']
+].forEach((s) => {
+  const d = el('div', 'sc');
+  const c = el('div', 'c');
+  c.textContent = s[0];
+  const l = el('div');
+  l.textContent = s[1];
+  d.append(c, l);
+  d.addEventListener('click', () => go(s[2], false));
+  $('#shortcuts').appendChild(d);
+});
+
+attachRecent($('#urlInput'));
+attachRecent($('#homeInput'));
+
+$('#bBack').addEventListener('click', goBack);
+$('#bFwd').addEventListener('click', goFwd);
+$('#bReload').addEventListener('click', reload);
+$('#bHome').addEventListener('click', goHome);
+$('#bStar').addEventListener('click', toggleBookmark);
+$('#bDl').addEventListener('click', showDownloads);
+$('#bMenu').addEventListener('click', (e) => { e.stopPropagation(); openMenu(); });
+$('#findUp').addEventListener('click', () => findNext(false));
+$('#findDown').addEventListener('click', () => findNext(true));
+$('#findClose').addEventListener('click', closeFind);
+$('#findInput').addEventListener('input', () => {
+  const q = $('#findInput').value;
+  if (!active || active.home) return;
+  if (q) safe(() => active.view.findInPage(q));
+  else { $('#findCount').textContent = ''; safe(() => active.view.stopFindInPage('clearSelection')); }
+});
+$('#findInput').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') findNext(!e.shiftKey);
+  else if (e.key === 'Escape') closeFind();
+});
+
+document.addEventListener('mousedown', (e) => {
+  if (!e.target.closest('#menu') && !e.target.closest('#bMenu')) closeMenu();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.ctrlKey) {
+    const k = e.key.toLowerCase();
+    if (['t', 'w', 'l', 'f', 'r'].includes(k)) { e.preventDefault(); shortcut(k); }
+  } else if (e.key === 'F5') { e.preventDefault(); shortcut('r'); }
+  else if (e.altKey && e.key === 'ArrowLeft') shortcut('back');
+  else if (e.altKey && e.key === 'ArrowRight') shortcut('forward');
+});
+
+window.api.onBlocked((n) => {
+  blocked += n;
+  store.set('blocked', blocked);
+  updateBlockedText();
+});
+window.api.onOpenTab((u) => newTab(u));
+window.api.onShortcut(shortcut);
+window.api.onDownload((d) => {
+  dls.set(d.id, d);
+  if (!seenDl.has(d.id)) { seenDl.add(d.id); showDownloads(); }
+  else if (drawerRender && $('#drawer .dt').textContent === 'Загрузки') drawerRender();
+});
+window.api.onDownloadRemoved((id) => {
+  dls.delete(id);
+  if (drawerRender && $('#drawer .dt').textContent === 'Загрузки') drawerRender();
+});
+
+window.api.setBlock(blockOn);
+updateBlockedText();
+tick();
+setInterval(tick, 1000);
+newTab();

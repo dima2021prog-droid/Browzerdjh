@@ -1,0 +1,27 @@
+{
+  "name": "dark-browser",
+  "version": "1.0.0",
+  "description": "Dark Browser",
+  "main": "main.js",
+  "author": "Dark Browser",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win portable"
+  },
+  "devDependencies": {
+    "electron": "^31.0.0",
+    "electron-builder": "^24.13.3"
+  },
+  "build": {
+    "appId": "com.dark.browser",
+    "productName": "Dark Browser",
+    "files": ["main.js", "preload.js", "renderer/**/*"],
+    "win": {
+      "target": "portable",
+      "signAndEditExecutable": false
+    },
+    "portable": {
+      "artifactName": "DarkBrowser.exe"
+    }
+  }
+}

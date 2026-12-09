@@ -1,0 +1,168 @@
+const { app, BrowserWindow, Menu, ipcMain, session, shell, nativeTheme } = require('electron');
+const path = require('path');
+const fs = require('fs');
+
+nativeTheme.themeSource = 'dark';
+
+let win = null;
+let blockOn = true;
+let nextId = 1;
+const downloads = new Map(); // id -> { item, info }
+const attached = new Set();
+
+const TRACKERS = [
+  'doubleclick.net', 'googlesyndication.com', 'google-analytics.com',
+  'googletagmanager.com', 'googleadservices.com', 'adservice.google.com',
+  'facebook.net', 'scorecardresearch.com', 'hotjar.com', 'adnxs.com',
+  'taboola.com', 'outbrain.com', 'criteo.com', 'mc.yandex.ru', 'an.yandex.ru',
+  'amazon-adsystem.com', 'moatads.com', 'quantserve.com', 'mixpanel.com'
+];
+
+function isTracker(host) {
+  return TRACKERS.some((t) => host === t || host.endsWith('.' + t));
+}
+
+function send(channel, data) {
+  if (win && !win.isDestroyed()) win.webContents.send(channel, data);
+}
+
+function uniquePath(dir, name) {
+  let p = path.join(dir, name);
+  if (!fs.existsSync(p)) return p;
+  const ext = path.extname(name);
+  const base = path.basename(name, ext);
+  let i = 1;
+  while (fs.existsSync(path.join(dir, `${base} (${i})${ext}`))) i++;
+  return path.join(dir, `${base} (${i})${ext}`);
+}
+
+function attach(ses) {
+  if (attached.has(ses)) return;
+  attached.add(ses);
+
+  ses.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*'] }, (details, cb) => {
+    if (blockOn) {
+      let host = '';
+      try { host = new URL(details.url).hostname; } catch (e) { /* ignore */ }
+      if (host && isTracker(host)) {
+        send('blocked', 1);
+        return cb({ cancel: true });
+      }
+    }
+    cb({});
+  });
+
+  ses.on('will-download', (event, item) => {
+    const id = nextId++;
+    const file = uniquePath(app.getPath('downloads'), item.getFilename());
+    item.setSavePath(file);
+    const info = {
+      id,
+      name: path.basename(file),
+      path: file,
+      received: 0,
+      total: item.getTotalBytes(),
+      state: 'progressing'
+    };
+    downloads.set(id, { item, info });
+    send('dl', info);
+
+    let last = 0;
+    item.on('updated', (e, state) => {
+      const now = Date.now();
+      if (state === 'progressing' && now - last < 250) return;
+      last = now;
+      info.received = item.getReceivedBytes();
+      info.total = item.getTotalBytes();
+      info.state = item.isPaused() ? 'paused' : state;
+      send('dl', info);
+    });
+    item.once('done', (e, state) => {
+      info.received = item.getReceivedBytes();
+      info.state = state;
+      send('dl', info);
+    });
+  });
+}
+
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1200,
+    height: 800,
+    minWidth: 720,
+    minHeight: 520,
+    backgroundColor: '#000000',
+    title: 'Dark Browser',
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      webviewTag: true,
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  win.on('closed', () => { win = null; });
+}
+
+ipcMain.handle('dl-list', () => [...downloads.values()].map((d) => d.info));
+ipcMain.on('dl-open', (e, id) => {
+  const d = downloads.get(id);
+  if (d) shell.openPath(d.info.path);
+});
+ipcMain.on('dl-show', (e, id) => {
+  const d = downloads.get(id);
+  if (d) shell.showItemInFolder(d.info.path);
+});
+ipcMain.on('dl-cancel', (e, id) => {
+  const d = downloads.get(id);
+  if (d && d.info.state === 'progressing') d.item.cancel();
+});
+ipcMain.on('dl-delete', (e, id) => {
+  const d = downloads.get(id);
+  if (!d) return;
+  try { if (d.info.state === 'progressing') d.item.cancel(); } catch (err) { /* ignore */ }
+  fs.unlink(d.info.path, () => {});
+  downloads.delete(id);
+  send('dl-removed', id);
+});
+ipcMain.on('set-block', (e, v) => { blockOn = !!v; });
+ipcMain.handle('clear-data', async () => {
+  await session.defaultSession.clearStorageData();
+  await session.defaultSession.clearCache();
+});
+
+app.on('web-contents-created', (e, contents) => {
+  attach(contents.session);
+  if (contents.getType() === 'webview') {
+    contents.setWindowOpenHandler(({ url }) => {
+      send('open-tab', url);
+      return { action: 'deny' };
+    });
+    contents.on('before-input-event', (ev, input) => {
+      if (input.type !== 'keyDown') return;
+      const k = String(input.key).toLowerCase();
+      if (input.control && ['t', 'w', 'l', 'f', 'r'].includes(k)) {
+        ev.preventDefault();
+        send('shortcut', k);
+      } else if (input.key === 'F5') {
+        ev.preventDefault();
+        send('shortcut', 'r');
+      } else if (input.alt && input.key === 'ArrowLeft') {
+        ev.preventDefault();
+        send('shortcut', 'back');
+      } else if (input.alt && input.key === 'ArrowRight') {
+        ev.preventDefault();
+        send('shortcut', 'forward');
+      }
+    });
+  }
+});
+
+app.whenReady().then(() => {
+  Menu.setApplicationMenu(null);
+  attach(session.defaultSession);
+  createWindow();
+});
+
+app.on('window-all-closed', () => app.quit());
