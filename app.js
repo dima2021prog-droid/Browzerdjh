@@ -75,6 +75,7 @@ function addHistory(title, url) {
   if (list.length && list[0].u === url) return;
   list.unshift({ t: title || url, u: url });
   store.set('history', list.slice(0, 300));
+  if (window.api && window.api.historyAdd) window.api.historyAdd({ t: title || url, u: url });
 }
 function addRecent(q) {
   const list = store.get('recent', []).filter((x) => x !== q);
@@ -362,7 +363,8 @@ function buildMenu() {
     tile('БЛОК ТРЕКЕРОВ', () => (blockOn ? 'ВКЛ' : 'ВЫКЛ'), () => blockOn, () => {
       blockOn = !blockOn;
       store.set('block', blockOn);
-      window.api.setBlock(blockOn);
+      window.api.historyImport(store.get('history', []));
+window.api.setBlock(blockOn);
     }),
     tile('НОВАЯ ВКЛАДКА', () => 'Ctrl+T', () => false, () => { closeMenu(); newTab(); }),
     tile('ПОИСКОВИК', () => engine, () => false, () => buildEngines()),
@@ -454,7 +456,47 @@ function listDrawer(title, key, withClear) {
   }, extra);
 }
 function showBookmarks() { listDrawer('Закладки', 'bookmarks', false); }
-function showHistory() { listDrawer('История', 'history', true); }
+async function showHistory() {
+  let list = [];
+  try { list = await window.api.historyList(); } catch (e) { list = store.get('history', []); }
+  const extra = el('button', 'dtext');
+  extra.textContent = 'Очистить';
+  extra.addEventListener('click', () => {
+    window.api.historyClear();
+    store.set('history', []);
+  if (window.api && window.api.historyClear) window.api.historyClear();
+    showHistory();
+  });
+  openDrawer('История', (body) => {
+    if (!list.length) {
+      const empty = el('div', 'empty');
+      empty.textContent = 'Пусто';
+      body.appendChild(empty);
+      return;
+    }
+    list.forEach((it) => {
+      const row = el('div', 'row link');
+      const box = el('div', 'tx2');
+      const name = el('div', 'n');
+      name.textContent = it.t || it.u;
+      const url = el('div', 'i');
+      url.textContent = it.u;
+      box.append(name, url);
+      const remove = el('button', 'ib', icon('close', 16));
+      remove.title = 'Удалить';
+      remove.addEventListener('click', (e) => {
+        e.stopPropagation();
+        window.api.historyDelete(it.u);
+        list = list.filter((entry) => entry.u !== it.u);
+        store.set('history', list);
+        showHistory();
+      });
+      row.append(box, remove);
+      row.addEventListener('click', () => { closeDrawer(); go(it.u, false); });
+      body.appendChild(row);
+    });
+  }, extra);
+}
 
 /* ---------- загрузки ---------- */
 function fmt(n) {
