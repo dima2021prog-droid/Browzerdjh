@@ -16,7 +16,7 @@
   "build": {
     "appId": "com.dark.browser",
     "productName": "Dark Browser",
-    "files": ["main.js", "preload.js", "index.html", "style.css", "app.js", "webstore.js", "icon.png"],
+    "files": ["main.js", "preload.js", "index.html", "style.css", "app.js", "webview-preload.js", "webstore.js", "icon.png"],
     "win": {
       "target": "portable",
       "icon": "icon.ico",
