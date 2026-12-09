@@ -4,6 +4,7 @@
   "description": "Dark Browser",
   "main": "main.js",
   "author": "Dark Browser",
+  "copyright": "Copyright © 2026 Dark Browser",
   "scripts": {
     "start": "electron .",
     "dist": "electron-builder --win portable"
@@ -15,10 +16,12 @@
   "build": {
     "appId": "com.dark.browser",
     "productName": "Dark Browser",
-    "files": ["main.js", "preload.js", "index.html", "style.css", "app.js", "webstore.js"],
+    "files": ["main.js", "preload.js", "index.html", "style.css", "app.js", "webstore.js", "icon.png"],
     "win": {
       "target": "portable",
-      "signAndEditExecutable": false
+      "icon": "icon.ico",
+      "signAndEditExecutable": true,
+      "legalTrademarks": "Dark Browser"
     },
     "portable": {
       "artifactName": "DarkBrowser.exe"
