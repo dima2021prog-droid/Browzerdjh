@@ -132,3 +132,20 @@ webview.on { visibility: visible; pointer-events: auto; }
 .et { font-size: 24px; margin-bottom: 14px; }
 #eu { font-size: 13px; color: var(--sub); word-break: break-all; }
 #ed { font-size: 14px; margin: 16px 0 22px; line-height: 1.5; color: #ccc; }
+
+/* Shared holiday treatment — synced with Android */
+#app { padding-top: 52px; }
+.holiday-garland { position: fixed; z-index: 110; top: 0; left: 0; right: 0; height: 58px; pointer-events: none; overflow: hidden; }
+.holiday-garland svg { display: block; width: 100%; height: 100%; overflow: visible; }
+#clock { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif; font-size: clamp(76px, 9vw, 112px); font-weight: 200; letter-spacing: -0.075em; font-variant-numeric: tabular-nums; line-height: .98; text-shadow: 0 8px 36px rgba(255,255,255,.08); }
+#date { margin-top: 14px; font-size: 15px; font-weight: 500; letter-spacing: .015em; color: #a7a7ad; text-transform: capitalize; }
+@media (max-width: 700px) {
+  #app { padding-top: 44px; }
+  .holiday-garland { height: 48px; }
+  #clock { font-size: clamp(62px, 16vw, 88px); }
+}
+@media (prefers-reduced-motion: no-preference) {
+ .holiday-garland svg g:nth-of-type(3n) { animation: garland-glow 2.8s ease-in-out infinite alternate; }
+ .holiday-garland svg g:nth-of-type(3n + 1) { animation: garland-glow 3.4s ease-in-out .7s infinite alternate; }
+}
+@keyframes garland-glow { from { opacity: .78; } to { opacity: 1; } }
