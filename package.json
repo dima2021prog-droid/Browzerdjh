@@ -1,6 +1,6 @@
 {
   "name": "dark-browser",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Dark Browser",
   "main": "main.js",
   "author": "Dark Browser",
@@ -16,7 +16,15 @@
   "build": {
     "appId": "com.dark.browser",
     "productName": "Dark Browser",
-    "files": ["main.js", "preload.js", "index.html", "style.css", "app.js", "webstore.js", "icon.png"],
+    "files": [
+      "main.js",
+      "preload.js",
+      "index.html",
+      "style.css",
+      "app.js",
+      "webstore.js",
+      "icon.png"
+    ],
     "win": {
       "target": "portable",
       "icon": "icon.ico",
