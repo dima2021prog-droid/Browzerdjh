@@ -799,6 +799,10 @@ applyHomePrefs();
 attachRecent($('#urlInput'));
 attachRecent($('#homeInput'));
 
+$('#winMin').addEventListener('click', () => window.api.windowControl('minimize'));
+$('#winMax').addEventListener('click', () => window.api.windowControl('maximize'));
+$('#winClose').addEventListener('click', () => window.api.windowControl('close'));
+
 $('#bBack').addEventListener('click', goBack);
 $('#bFwd').addEventListener('click', goFwd);
 $('#bReload').addEventListener('click', reload);
