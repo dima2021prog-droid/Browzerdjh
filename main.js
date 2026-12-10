@@ -2,6 +2,132 @@ const { app, BrowserWindow, Menu, ipcMain, session, shell, nativeTheme, dialog }
 const path = require('path');
 const fs = require('fs');
 
+// ---------- обновления приложения через GitHub Releases ----------
+const https = require('https');
+const { execFile } = require('child_process');
+
+function requestJson(url, redirects = 0) {
+  return new Promise((resolve, reject) => {
+    if (redirects > 5) return reject(new Error('Слишком много перенаправлений'));
+    https.get(url, { headers: { 'User-Agent': 'Dark-Browser-Updater', 'Accept': 'application/vnd.github+json' } }, (res) => {
+      if ([301, 302, 307, 308].includes(res.statusCode) && res.headers.location) {
+        res.resume();
+        return resolve(requestJson(res.headers.location, redirects + 1));
+      }
+      let body = '';
+      res.setEncoding('utf8');
+      res.on('data', chunk => body += chunk);
+      res.on('end', () => {
+        if (res.statusCode !== 200) return reject(new Error('GitHub: HTTP ' + res.statusCode));
+        try { resolve(JSON.parse(body)); } catch (e) { reject(e); }
+      });
+    }).on('error', reject);
+  });
+}
+
+function downloadFile(url, destination, redirects = 0) {
+  return new Promise((resolve, reject) => {
+    if (redirects > 8) return reject(new Error('Слишком много перенаправлений'));
+    https.get(url, { headers: { 'User-Agent': 'Dark-Browser-Updater' } }, (res) => {
+      if ([301, 302, 307, 308].includes(res.statusCode) && res.headers.location) {
+        res.resume();
+        return resolve(downloadFile(res.headers.location, destination, redirects + 1));
+      }
+      if (res.statusCode !== 200) {
+        res.resume();
+        return reject(new Error('Не удалось скачать обновление: HTTP ' + res.statusCode));
+      }
+      const out = fs.createWriteStream(destination);
+      res.pipe(out);
+      out.on('finish', () => out.close(resolve));
+      out.on('error', reject);
+    }).on('error', reject);
+  });
+}
+
+function versionParts(value) {
+  return String(value || '').replace(/^v/, '').split('.').map(n => parseInt(n, 10) || 0);
+}
+function isNewer(remote, local) {
+  const a = versionParts(remote), b = versionParts(local);
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0);
+  }
+  return false;
+}
+
+async function checkForUpdates() {
+  if (!app.isPackaged || process.platform !== 'win32') return;
+  try {
+    const release = await requestJson('https://api.github.com/repos/dima2021prog-droid/Browzerdjh/releases/latest');
+    if (!release || release.draft || release.prerelease || !isNewer(release.tag_name, app.getVersion())) return;
+    const asset = (release.assets || []).find(x => x.name === 'DarkBrowser.exe');
+    if (!asset || !asset.browser_download_url) return;
+    const answer = await dialog.showMessageBox(win, {
+      type: 'info',
+      title: 'Доступно обновление Dark Browser',
+      message: 'Доступна новая версия ' + release.tag_name,
+      detail: 'Текущая версия: ' + app.getVersion() + '. Скачать и установить обновление?',
+      buttons: ['Обновить', 'Позже'],
+      defaultId: 0,
+      cancelId: 1
+    });
+    if (answer.response !== 0) return;
+    const target = process.execPath;
+    const tempExe = path.join(app.getPath('temp'), 'DarkBrowser-update-' + Date.now() + '.exe');
+    const script = path.join(app.getPath('temp'), 'dark-browser-update-' + Date.now() + '.cmd');
+    const progress = new BrowserWindow({
+      width: 390, height: 150, parent: win, modal: true, resizable: false,
+      autoHideMenuBar: true, webPreferences: { contextIsolation: true, nodeIntegration: false }
+    });
+    progress.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(
+      '<body style="font:14px Segoe UI;background:#171717;color:#fff;display:grid;place-items:center"><div>Скачиваем обновление Dark Browser…<p>Не закрывайте браузер.</p></div></body>'
+    ));
+    try {
+      await downloadFile(asset.browser_download_url, tempExe);
+    } finally {
+      if (!progress.isDestroyed()) progress.close();
+    }
+    const bat = [
+      '@echo off',
+      'set "TARGET=' + target.replace(/"/g, '') + '"',
+      'set "SOURCE=' + tempExe.replace(/"/g, '') + '"',
+      'set "PID=' + process.pid + '"',
+      ':waitloop',
+      'tasklist /FI "PID eq %PID%" 2>NUL | find "%PID%" >NUL',
+      'if not errorlevel 1 (timeout /t 1 /nobreak >NUL & goto waitloop)',
+      'copy /Y "%SOURCE%" "%TARGET%" >NUL',
+      'if errorlevel 1 (start "" "%SOURCE%" & exit /b 1)',
+      'del "%SOURCE%"',
+      'start "" "%TARGET%"',
+      'del "%~f0"'
+    ].join('\r\n');
+    fs.writeFileSync(script, bat, 'utf8');
+    const confirm = await dialog.showMessageBox(win, {
+      type: 'info',
+      title: 'Обновление загружено',
+      message: 'Обновление ' + release.tag_name + ' готово к установке.',
+      detail: 'Браузер закроется, заменит файл программы и запустится снова.',
+      buttons: ['Перезапустить и установить', 'Позже'],
+      defaultId: 0,
+      cancelId: 1
+    });
+    if (confirm.response === 0) {
+      execFile('cmd.exe', ['/c', 'start', '""', script], { windowsHide: true });
+      app.quit();
+    } else {
+      dialog.showMessageBox(win, {
+        type: 'info',
+        title: 'Обновление скачано',
+        message: 'Обновление сохранено во временной папке. Перезапустите браузер позже, чтобы установить его.'
+      });
+    }
+  } catch (error) {
+    console.error('Update check failed:', error);
+  }
+}
+
+
 nativeTheme.themeSource = 'dark';
 
 // обычный «браузерный» user-agent без слова Electron
@@ -262,6 +388,7 @@ app.whenReady().then(async () => {
   attach(session.defaultSession);
   await loadSaved();
   createWindow();
+  setTimeout(checkForUpdates, 5000);
 });
 
 app.on('window-all-closed', () => app.quit());
