@@ -604,7 +604,11 @@ function renderDownloads(body) {
       row.appendChild(bar);
       i.textContent = (d.state === 'paused' ? 'Пауза · ' : '') +
         (d.total > 0 ? Math.round(d.received * 100 / d.total) + '%  ·  ' + fmt(d.received) + ' из ' + fmt(d.total) : fmt(d.received));
-      btns.appendChild(pbtn('Отмена', false, () => window.api.dlCancel(d.id)));
+      i.textContent += d.speed ? ' · ' + fmt(d.speed) + '/с' : '';
+      btns.append(
+        pbtn(d.state === 'paused' ? 'Продолжить' : 'Пауза', false, () => d.state === 'paused' ? window.api.dlResume(d.id) : window.api.dlPause(d.id)),
+        pbtn('Отмена', false, () => window.api.dlCancel(d.id))
+      );
     } else if (d.state === 'completed') {
       i.textContent = fmt(d.total || d.received);
       btns.append(
