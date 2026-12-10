@@ -11,7 +11,13 @@ html, body {
   font-family: "Segoe UI", system-ui, sans-serif; overflow: hidden; user-select: none;
 }
 button { font-family: inherit; }
-#app { display: flex; flex-direction: column; height: 100%; padding: 8px 10px 10px; gap: 8px; }
+#app { display: flex; flex-direction: column; height: 100%; padding: 0 10px 10px; gap: 8px; }
+#titlebar { height: 34px; min-height: 34px; margin: 0 -10px; padding-left: 14px; display: flex; align-items: center; justify-content: space-between; -webkit-app-region: drag; background: #090909; border-bottom: 1px solid var(--stroke); }
+.window-brand { font-size: 11px; letter-spacing: .18em; color: var(--sub); }
+.window-controls { height: 34px; display: flex; -webkit-app-region: no-drag; }
+.window-controls button { width: 46px; height: 34px; border: 0; background: transparent; color: #ddd; font-size: 18px; cursor: pointer; }
+.window-controls button:hover { background: #292929; }
+.window-controls button.close:hover { background: #d92332; color: #fff; }
 
 /* вкладки */
 #tabs { display: flex; gap: 6px; align-items: center; overflow: hidden; min-height: 34px; }
