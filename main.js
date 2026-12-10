@@ -56,11 +56,17 @@ function isNewer(remote, local) {
   return false;
 }
 
-async function checkForUpdates() {
-  if (!app.isPackaged || process.platform !== 'win32') return;
+async function checkForUpdates(manual = false) {
+  if (!app.isPackaged || process.platform !== 'win32') {
+    if (manual && win) await dialog.showMessageBox(win, { type: 'info', title: 'Обновления', message: 'Проверка обновлений доступна в установленной Windows-версии.' });
+    return;
+  }
   try {
     const release = await requestJson('https://api.github.com/repos/dima2021prog-droid/Browzerdjh/releases/latest');
-    if (!release || release.draft || release.prerelease || !isNewer(release.tag_name, app.getVersion())) return;
+    if (!release || release.draft || release.prerelease || !isNewer(release.tag_name, app.getVersion())) {
+      if (manual) await dialog.showMessageBox(win, { type: 'info', title: 'Обновления', message: 'Установлена последняя версия Dark Browser.' });
+      return;
+    }
     const asset = (release.assets || []).find(x => x.name === 'DarkBrowser.exe');
     if (!asset || !asset.browser_download_url) return;
     const answer = await dialog.showMessageBox(win, {
@@ -124,6 +130,9 @@ async function checkForUpdates() {
     }
   } catch (error) {
     console.error('Update check failed:', error);
+    if (manual && win && !win.isDestroyed()) {
+      await dialog.showMessageBox(win, { type: 'warning', title: 'Проверка обновлений', message: 'Не удалось проверить обновления.', detail: 'Возможно, ещё не опубликован релиз.\n' + error.message });
+    }
   }
 }
 
@@ -247,6 +256,7 @@ function createWindow() {
   win.on('closed', () => { win = null; });
 }
 
+ipcMain.handle('check-updates', () => checkForUpdates(true));
 ipcMain.handle('dl-list', () => [...downloads.values()].map((d) => d.info));
 ipcMain.on('dl-open', (e, id) => {
   const d = downloads.get(id);
