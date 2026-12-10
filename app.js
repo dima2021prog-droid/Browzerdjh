@@ -281,6 +281,8 @@ function restoreClosedTab() {
 
 function newTab(url) {
   const view = document.createElement('webview');
+  // Разрешаем сайтам открывать ссылки в новых окнах; main.js перенаправляет их в новые вкладки.
+  view.setAttribute('allowpopups', '');
   $('#views').appendChild(view);
   const tab = { id: nextTab++, view, home: !url, title: '', url: url || '', ready: false, loading: false };
   tabs.push(tab);
