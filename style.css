@@ -14,6 +14,8 @@ button { font-family: inherit; }
 #app { display: flex; flex-direction: column; height: 100%; padding: 0 10px 10px; gap: 8px; }
 /* вкладки */
 #tabs { display: flex; gap: 6px; align-items: center; overflow: hidden; min-height: 34px; }
+#tabs { -webkit-app-region: drag; }
+#tabs .tab, #tabs .tplus { -webkit-app-region: no-drag; }
 .tab {
   display: flex; align-items: center; gap: 8px; flex: 0 1 200px; min-width: 70px; max-width: 220px;
   height: 34px; padding: 0 8px 0 14px; border-radius: 17px; background: var(--panel);
