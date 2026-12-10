@@ -64,6 +64,7 @@ let homeLinks = store.get('homeLinks', [
   { label: 'DuckDuckGo', url: 'https://duckduckgo.com', icon: 'D' }
 ]);
 let homePrefs = store.get('homePrefs', { background: '#000000', accent: '#e8202a', showClock: true, showDate: true });
+let homePresets = store.get('homePresets', []);
 let nextTab = 1;
 const dls = new Map();
 const seenDl = new Set();
@@ -208,6 +209,52 @@ function showHomeSettings() {
     const note = el('div', 'empty');
     note.textContent = 'Добавить ссылку — кнопка сверху. Щёлкните правой кнопкой по ссылке на главном экране, чтобы удалить её.';
     body.appendChild(note);
+
+    const presetTitle = el('div', 'n');
+    presetTitle.textContent = 'Пресеты оформления';
+    body.appendChild(presetTitle);
+    const presetCreate = el('button', 'dtext');
+    presetCreate.textContent = '+ Сохранить текущий стиль';
+    presetCreate.addEventListener('click', () => {
+      const name = prompt('Название пресета:');
+      if (!name || !name.trim()) return;
+      homePresets.push({ id: Date.now(), name: name.trim(), prefs: { ...homePrefs } });
+      store.set('homePresets', homePresets);
+      drawerRender && drawerRender();
+      toast('Пресет сохранён');
+    });
+    body.appendChild(presetCreate);
+    if (!homePresets.length) {
+      const emptyPresets = el('div', 'empty');
+      emptyPresets.textContent = 'Сохранённых пресетов пока нет.';
+      body.appendChild(emptyPresets);
+    }
+    homePresets.forEach((preset) => {
+      const row = el('div', 'row');
+      const name = el('span');
+      name.textContent = preset.name;
+      name.style.flex = '1';
+      const apply = el('button', 'dtext');
+      apply.textContent = 'Применить';
+      apply.addEventListener('click', () => {
+        homePrefs = { ...homePrefs, ...preset.prefs };
+        store.set('homePrefs', homePrefs);
+        applyHomePrefs();
+        drawerRender && drawerRender();
+        toast('Пресет применён');
+      });
+      const remove = el('button', 'dtext');
+      remove.textContent = 'Удалить';
+      remove.addEventListener('click', () => {
+        homePresets = homePresets.filter((item) => item.id !== preset.id);
+        store.set('homePresets', homePresets);
+        drawerRender && drawerRender();
+        toast('Пресет удалён');
+      });
+      row.append(name, apply, remove);
+      body.appendChild(row);
+    });
+
     const bg = el('div', 'row');
     bg.innerHTML = '<div class="n">Цвет фона</div>';
     const bgInput = el('input'); bgInput.type = 'color'; bgInput.value = homePrefs.background || '#000000';
