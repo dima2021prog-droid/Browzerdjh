@@ -10,6 +10,8 @@ contextBridge.exposeInMainWorld('api', {
   dlOpen: (id) => ipcRenderer.send('dl-open', id),
   dlShow: (id) => ipcRenderer.send('dl-show', id),
   dlCancel: (id) => ipcRenderer.send('dl-cancel', id),
+  dlPause: (id) => ipcRenderer.send('dl-pause', id),
+  dlResume: (id) => ipcRenderer.send('dl-resume', id),
   dlDelete: (id) => ipcRenderer.send('dl-delete', id),
   setBlock: (v) => ipcRenderer.send('set-block', v),
   clearData: () => ipcRenderer.invoke('clear-data'),
