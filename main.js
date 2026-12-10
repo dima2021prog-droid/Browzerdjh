@@ -67,18 +67,25 @@ function attach(ses) {
       path: file,
       received: 0,
       total: item.getTotalBytes(),
-      state: 'progressing'
+      state: 'progressing',
+      speed: 0
     };
     downloads.set(id, { item, info });
     send('dl', info);
 
     let last = 0;
+    let lastBytes = 0;
+    let lastSpeedAt = Date.now();
     item.on('updated', (e, state) => {
       const now = Date.now();
       if (state === 'progressing' && now - last < 250) return;
       last = now;
       info.received = item.getReceivedBytes();
       info.total = item.getTotalBytes();
+      const elapsed = Math.max(1, now - lastSpeedAt);
+      info.speed = Math.max(0, Math.round((info.received - lastBytes) * 1000 / elapsed));
+      lastBytes = info.received;
+      lastSpeedAt = now;
       info.state = item.isPaused() ? 'paused' : state;
       send('dl', info);
     });
@@ -123,6 +130,8 @@ ipcMain.on('dl-show', (e, id) => {
   const d = downloads.get(id);
   if (d) shell.showItemInFolder(d.info.path);
 });
+ipcMain.on('dl-pause', (e, id) => { const d = downloads.get(id); if (d && d.info.state === 'progressing') d.item.pause(); });
+ipcMain.on('dl-resume', (e, id) => { const d = downloads.get(id); if (d && d.info.state === 'paused') d.item.resume(); });
 ipcMain.on('dl-cancel', (e, id) => {
   const d = downloads.get(id);
   if (d && d.info.state === 'progressing') d.item.cancel();
