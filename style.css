@@ -64,6 +64,9 @@ webview.on { visibility: visible; pointer-events: auto; }
 .center { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; }
 #clock { font-size: 96px; font-weight: 300; line-height: 1; letter-spacing: 2px; }
 #date { margin-top: 8px; font-size: 15px; color: var(--sub); letter-spacing: .08em; text-transform: capitalize; }
+.weather { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 9px; max-width: 760px; margin: 15px auto 22px; color: #d7d7d7; font-size: 13px; line-height: 1.5; }
+.weather button { border: 1px solid var(--stroke); border-radius: 16px; padding: 5px 10px; background: #111; color: #ddd; cursor: pointer; }
+.weather button:hover { border-color: var(--red); color: #fff; }
 .pill.big { height: 58px; border-radius: 29px; width: min(640px, 92%); margin-top: 34px; padding-left: 24px; }
 .pill.big input { font-size: 17px; }
 #shortcuts { display: flex; gap: 28px; margin-top: 34px; }
