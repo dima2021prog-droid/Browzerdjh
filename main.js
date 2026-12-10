@@ -405,8 +405,9 @@ app.on('web-contents-created', (e, contents) => {
 app.whenReady().then(async () => {
   Menu.setApplicationMenu(null);
   attach(session.defaultSession);
-  await loadSaved();
   createWindow();
+  // Load extensions after the window appears so startup is not blocked.
+  loadSaved().catch((err) => console.log('extension startup failed:', err.message));
   setTimeout(checkForUpdates, 5000);
 });
 
