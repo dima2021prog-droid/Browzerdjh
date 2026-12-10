@@ -500,7 +500,8 @@ function buildMenu() {
     ['puzzle', 'Дополнения', showExtensions],
     ['download', 'Загрузки', showDownloads],
     ['clock', 'Вернуть вкладку', restoreClosedTab],
-    ['search', 'Главный экран', showHomeSettings]
+    ['search', 'Главный экран', showHomeSettings],
+    ['download', 'Проверить обновления', () => { closeMenu(); window.api.checkUpdates(); }]
   ].forEach((x) => grid.appendChild(menuIconBtn(x[0], x[1], x[2])));
   m.appendChild(grid);
 
