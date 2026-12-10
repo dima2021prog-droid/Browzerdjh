@@ -256,6 +256,14 @@ function createWindow() {
   win.on('closed', () => { win = null; });
 }
 
+ipcMain.on('window-control', (event, action) => {
+  if (!win || win.isDestroyed()) return;
+  if (action === 'minimize') win.minimize();
+  else if (action === 'maximize') {
+    if (win.isMaximized()) win.unmaximize();
+    else win.maximize();
+  } else if (action === 'close') win.close();
+});
 ipcMain.handle('check-updates', () => checkForUpdates(true));
 ipcMain.handle('dl-list', () => [...downloads.values()].map((d) => d.info));
 ipcMain.on('dl-open', (e, id) => {
