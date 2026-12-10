@@ -55,6 +55,15 @@ let blockOn = store.get('block', true);
 let blocked = store.get('blocked', 0);
 const tabs = [];
 let active = null;
+let restoringSession = false;
+let closedTabs = store.get('closedTabs', []);
+let homeLinks = store.get('homeLinks', [
+  { label: 'Google', url: 'https://www.google.com', icon: 'G' },
+  { label: 'YouTube', url: 'https://www.youtube.com', icon: 'Y' },
+  { label: 'Wikipedia', url: 'https://ru.wikipedia.org', icon: 'W' },
+  { label: 'DuckDuckGo', url: 'https://duckduckgo.com', icon: 'D' }
+]);
+let homePrefs = store.get('homePrefs', { background: '#000000', accent: '#e8202a', showClock: true, showDate: true });
 let nextTab = 1;
 const dls = new Map();
 const seenDl = new Set();
@@ -110,6 +119,7 @@ function wire(tab) {
   const nav = (url) => {
     if (url.startsWith('chrome-error:')) return;
     tab.url = url;
+    saveSession();
     if (tab === active) {
       if (document.activeElement !== $('#urlInput')) $('#urlInput').value = url;
       updateNav();
@@ -142,12 +152,93 @@ function wire(tab) {
   });
 }
 
+function saveSession() {
+  if (restoringSession) return;
+  store.set('sessionTabs', tabs.map(t => ({ url: t.home ? '' : (t.url || ''), title: t.title || '' })));
+  store.set('activeSessionIndex', Math.max(0, tabs.indexOf(active)));
+}
+
+function renderShortcuts() {
+  const box = $('#shortcuts');
+  box.innerHTML = '';
+  homeLinks.forEach((link, index) => {
+    const d = el('div', 'sc');
+    const c = el('div', 'c');
+    c.textContent = link.icon || link.label.slice(0, 1).toUpperCase();
+    const l = el('div');
+    l.textContent = link.label;
+    d.append(c, l);
+    d.title = link.url;
+    d.addEventListener('click', () => go(link.url, false));
+    d.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      if (confirm('Удалить ссылку «' + link.label + '»?')) {
+        homeLinks.splice(index, 1);
+        store.set('homeLinks', homeLinks);
+        renderShortcuts();
+      }
+    });
+    box.appendChild(d);
+  });
+}
+
+function applyHomePrefs() {
+  document.documentElement.style.setProperty('--home-bg', homePrefs.background || '#000000');
+  document.documentElement.style.setProperty('--red', homePrefs.accent || '#e8202a');
+  $('#clock').style.display = homePrefs.showClock ? '' : 'none';
+  $('#date').style.display = homePrefs.showDate ? '' : 'none';
+  $('#home').style.background = homePrefs.background || '#000000';
+}
+
+function showHomeSettings() {
+  const add = el('button', 'dtext');
+  add.textContent = '+ Ссылка';
+  add.addEventListener('click', () => {
+    const label = prompt('Название ссылки:');
+    if (!label) return;
+    const url = prompt('Адрес сайта (например, https://example.com):');
+    if (!url) return;
+    const target = /^https?:\\/\\//i.test(url) ? url : 'https://' + url;
+    homeLinks.push({ label: label.trim(), url: target, icon: label.trim().slice(0, 1).toUpperCase() });
+    store.set('homeLinks', homeLinks);
+    renderShortcuts();
+    drawerRender && drawerRender();
+  });
+  openDrawer('Главный экран', (body) => {
+    const note = el('div', 'empty');
+    note.textContent = 'Добавить ссылку — кнопка сверху. Щёлкните правой кнопкой по ссылке на главном экране, чтобы удалить её.';
+    body.appendChild(note);
+    const bg = el('div', 'row');
+    bg.innerHTML = '<div class="n">Цвет фона</div>';
+    const bgInput = el('input'); bgInput.type = 'color'; bgInput.value = homePrefs.background || '#000000';
+    bgInput.addEventListener('input', () => { homePrefs.background = bgInput.value; store.set('homePrefs', homePrefs); applyHomePrefs(); });
+    bg.appendChild(bgInput); body.appendChild(bg);
+    const ac = el('div', 'row'); ac.innerHTML = '<div class="n">Акцентный цвет</div>';
+    const acInput = el('input'); acInput.type = 'color'; acInput.value = homePrefs.accent || '#e8202a';
+    acInput.addEventListener('input', () => { homePrefs.accent = acInput.value; store.set('homePrefs', homePrefs); applyHomePrefs(); });
+    ac.appendChild(acInput); body.appendChild(ac);
+    [['showClock', 'Показывать часы'], ['showDate', 'Показывать дату']].forEach(([key, label]) => {
+      const row = el('div', 'row'); const check = el('input'); check.type = 'checkbox'; check.checked = !!homePrefs[key];
+      check.addEventListener('change', () => { homePrefs[key] = check.checked; store.set('homePrefs', homePrefs); applyHomePrefs(); });
+      const text = el('span'); text.textContent = ' ' + label; row.append(check, text); body.appendChild(row);
+    });
+  }, add);
+}
+
+function restoreClosedTab() {
+  if (!closedTabs.length) { toast('Нет закрытых вкладок'); return; }
+  const item = closedTabs.pop();
+  store.set('closedTabs', closedTabs);
+  newTab(item.url || '');
+}
+
 function newTab(url) {
   const view = document.createElement('webview');
   $('#views').appendChild(view);
   const tab = { id: nextTab++, view, home: !url, title: '', url: url || '', ready: false, loading: false };
   tabs.push(tab);
   wire(tab);
+  saveSession();
   if (url) view.src = url;
   activate(tab);
   if (!url) setTimeout(() => $('#homeInput').focus(), 50);
@@ -157,8 +248,14 @@ function newTab(url) {
 function closeTab(tab) {
   const i = tabs.indexOf(tab);
   if (i < 0) return;
+  if (!restoringSession) {
+    closedTabs.push({ url: tab.home ? '' : (tab.url || '') });
+    closedTabs = closedTabs.slice(-20);
+    store.set('closedTabs', closedTabs);
+  }
   tabs.splice(i, 1);
   tab.view.remove();
+  saveSession();
   if (!tabs.length) { newTab(); return; }
   if (active === tab) activate(tabs[Math.min(i, tabs.length - 1)]);
   else renderTabs();
@@ -174,6 +271,7 @@ function activate(tab) {
   renderTabs();
   updateNav();
   updateStar();
+  saveSession();
 }
 
 function errHint(code) {
@@ -353,7 +451,9 @@ function buildMenu() {
     ['copy', 'Копировать', copyUrl],
     ['trash', 'Очистить', clearAll],
     ['puzzle', 'Дополнения', showExtensions],
-    ['download', 'Загрузки', showDownloads]
+    ['download', 'Загрузки', showDownloads],
+    ['clock', 'Вернуть вкладку', restoreClosedTab],
+    ['search', 'Главный экран', showHomeSettings]
   ].forEach((x) => grid.appendChild(menuIconBtn(x[0], x[1], x[2])));
   m.appendChild(grid);
 
@@ -636,21 +736,8 @@ function shortcut(k) {
 /* ---------- запуск ---------- */
 document.querySelectorAll('[data-icon]').forEach((e) => { e.innerHTML = icon(e.dataset.icon, e.id.startsWith('find') ? 18 : 20); });
 
-[
-  ['G', 'Google', 'https://www.google.com'],
-  ['Y', 'YouTube', 'https://www.youtube.com'],
-  ['W', 'Wikipedia', 'https://ru.wikipedia.org'],
-  ['D', 'DuckDuckGo', 'https://duckduckgo.com']
-].forEach((s) => {
-  const d = el('div', 'sc');
-  const c = el('div', 'c');
-  c.textContent = s[0];
-  const l = el('div');
-  l.textContent = s[1];
-  d.append(c, l);
-  d.addEventListener('click', () => go(s[2], false));
-  $('#shortcuts').appendChild(d);
-});
+renderShortcuts();
+applyHomePrefs();
 
 attachRecent($('#urlInput'));
 attachRecent($('#homeInput'));
@@ -718,4 +805,13 @@ window.api.setBlock(blockOn);
 updateBlockedText();
 tick();
 setInterval(tick, 1000);
-newTab();
+const savedSession = store.get('sessionTabs', []);
+if (savedSession.length) {
+  restoringSession = true;
+  savedSession.forEach(item => newTab(item.url || ''));
+  const wanted = Math.min(store.get('activeSessionIndex', savedSession.length - 1), tabs.length - 1);
+  if (tabs[wanted]) activate(tabs[wanted]);
+  restoringSession = false;
+} else newTab();
+window.addEventListener('beforeunload', saveSession);
+window.addEventListener('pagehide', saveSession);
