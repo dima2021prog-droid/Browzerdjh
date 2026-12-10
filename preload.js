@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld('api', {
   onBlocked: (cb) => ipcRenderer.on('blocked', (e, n) => cb(n)),
   onOpenTab: (cb) => ipcRenderer.on('open-tab', (e, u) => cb(u)),
   onShortcut: (cb) => ipcRenderer.on('shortcut', (e, k) => cb(k)),
+  checkUpdates: () => ipcRenderer.invoke('check-updates'),
   dlList: () => ipcRenderer.invoke('dl-list'),
   dlOpen: (id) => ipcRenderer.send('dl-open', id),
   dlShow: (id) => ipcRenderer.send('dl-show', id),
