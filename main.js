@@ -240,6 +240,7 @@ function createWindow() {
     minHeight: 520,
     backgroundColor: '#000000',
     title: 'Dark Browser',
+    frame: false,
     icon: path.join(__dirname, 'icon.png'),
     autoHideMenuBar: true,
     webPreferences: {
