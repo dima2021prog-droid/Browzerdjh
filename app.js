@@ -198,7 +198,7 @@ function showHomeSettings() {
     if (!label) return;
     const url = prompt('Адрес сайта (например, https://example.com):');
     if (!url) return;
-    const target = /^https?:\\/\\//i.test(url) ? url : 'https://' + url;
+    const target = (url.startsWith('http://') || url.startsWith('https://')) ? url : 'https://' + url;
     homeLinks.push({ label: label.trim(), url: target, icon: label.trim().slice(0, 1).toUpperCase() });
     store.set('homeLinks', homeLinks);
     renderShortcuts();
