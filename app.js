@@ -510,7 +510,12 @@ function buildMenu() {
     tile('БЛОК ТРЕКЕРОВ', () => (blockOn ? 'ВКЛ' : 'ВЫКЛ'), () => blockOn, () => {
       blockOn = !blockOn;
       store.set('block', blockOn);
-      window.api.setBlock(blockOn);
+      ['winMin','winMax','winClose'].forEach((id, i) => {
+  const action = ['minimize','maximize','close'][i];
+  const button = document.getElementById(id);
+  if (button) button.addEventListener('click', () => window.api.windowControl(action));
+});
+window.api.setBlock(blockOn);
     }),
     tile('НОВАЯ ВКЛАДКА', () => 'Ctrl+T', () => false, () => { closeMenu(); newTab(); }),
     tile('ПОИСКОВИК', () => engine, () => false, () => buildEngines()),
