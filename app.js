@@ -770,6 +770,49 @@ async function clearAll() {
   toast('Данные очищены');
 }
 
+const weatherPrefs = store.get('weatherPrefs', { city: '' });
+const weatherCodes = {
+  0: 'Ясно', 1: 'Преимущественно ясно', 2: 'Переменная облачность', 3: 'Пасмурно',
+  45: 'Туман', 48: 'Изморозь', 51: 'Морось', 53: 'Морось', 55: 'Сильная морось',
+  61: 'Небольшой дождь', 63: 'Дождь', 65: 'Сильный дождь', 71: 'Небольшой снег',
+  73: 'Снег', 75: 'Сильный снег', 80: 'Ливень', 81: 'Ливень', 82: 'Сильный ливень',
+  95: 'Гроза', 96: 'Гроза с градом', 99: 'Сильная гроза'
+};
+async function loadWeather() {
+  const out = $('#weatherText');
+  if (!weatherPrefs.city) { out.textContent = 'Погода: выберите город'; return; }
+  out.textContent = 'Загружаем погоду…';
+  try {
+    const geoUrl = 'https://geocoding-api.open-meteo.com/v1/search?name=' + encodeURIComponent(weatherPrefs.city) + '&count=1&language=ru&format=json';
+    const geoRes = await fetch(geoUrl);
+    if (!geoRes.ok) throw new Error('Город не найден');
+    const geo = await geoRes.json();
+    if (!geo.results || !geo.results.length) throw new Error('Город не найден');
+    const place = geo.results[0];
+    const forecastUrl = 'https://api.open-meteo.com/v1/forecast?latitude=' + place.latitude + '&longitude=' + place.longitude + '&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1';
+    const forecastRes = await fetch(forecastUrl);
+    if (!forecastRes.ok) throw new Error('Погода недоступна');
+    const data = await forecastRes.json();
+    const current = data.current;
+    const daily = data.daily;
+    const condition = weatherCodes[current.weather_code] || 'Переменная погода';
+    out.textContent = place.name + (place.country ? ', ' + place.country : '') + ' · ' +
+      Math.round(current.temperature_2m) + '°C · ' + condition +
+      ' · ощущается ' + Math.round(current.apparent_temperature) + '° · ветер ' +
+      Math.round(current.wind_speed_10m) + ' км/ч · ' +
+      Math.round(daily.temperature_2m_min[0]) + '°…' + Math.round(daily.temperature_2m_max[0]) + '°';
+  } catch (error) {
+    out.textContent = 'Не удалось загрузить погоду. Проверьте город и интернет.';
+  }
+}
+function chooseWeatherCity() {
+  const city = prompt('Введите город для погоды:', weatherPrefs.city || '');
+  if (city === null) return;
+  weatherPrefs.city = city.trim();
+  store.set('weatherPrefs', weatherPrefs);
+  loadWeather();
+}
+
 function updateBlockedText() {
   $('#blockedText').textContent = 'ТРЕКЕРОВ ЗАБЛОКИРОВАНО  ·  ' + blocked;
 }
@@ -864,6 +907,9 @@ window.api.onDownloadRemoved((id) => {
 
 window.api.setBlock(blockOn);
 updateBlockedText();
+$('#weatherCity').addEventListener('click', chooseWeatherCity);
+$('#weatherRefresh').addEventListener('click', loadWeather);
+loadWeather();
 tick();
 setInterval(tick, 1000);
 const savedSession = store.get('sessionTabs', []);
