@@ -492,8 +492,14 @@ function showHistory() { listDrawer('История', 'history', true); }
 
 async function showPasswords() {
   const extra = el('button', 'dtext');
-  extra.textContent = 'Обновить';
-  extra.addEventListener('click', () => { if (drawerRender) drawerRender(); });
+  extra.textContent = 'Импорт CSV';
+  extra.addEventListener('click', async () => {
+    const result = await window.api.passwordImport();
+    if (result && result.ok) {
+      toast('Импортировано: ' + result.added + ', обновлено: ' + result.updated);
+      if (drawerRender) drawerRender();
+    } else if (result && !result.canceled) toast(result.error || 'Не удалось импортировать');
+  });
   openDrawer('Менеджер паролей', (body) => {
     window.api.passwordList().then((items) => {
       if (!$('#drawer').classList.contains('on') || $('#drawer .dt').textContent !== 'Менеджер паролей') return;
