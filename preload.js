@@ -5,6 +5,7 @@ const { pathToFileURL } = require('url');
 contextBridge.exposeInMainWorld('api', {
   webviewPreloadPath: pathToFileURL(path.join(__dirname, 'webview-preload.js')).href,
   passwordList: () => ipcRenderer.invoke('password-list'),
+  passwordImport: () => ipcRenderer.invoke('password-import'),
   passwordSave: (data) => ipcRenderer.invoke('password-save', data),
   passwordDelete: (id) => ipcRenderer.invoke('password-delete', id),
   passwordCopy: (id) => ipcRenderer.invoke('password-copy', id),
