@@ -135,12 +135,75 @@ function writePasswords(items) {
   fs.writeFileSync(temp, encrypted, { mode: 0o600 });
   fs.renameSync(temp, file);
 }
+function parsePasswordCsv(text) {
+  const firstLine = String(text).replace(/^\\uFEFF/, '').split(/\\r?\\n/, 1)[0] || '';
+  const delimiter = (firstLine.match(/;/g) || []).length > (firstLine.match(/,/g) || []).length ? ';' :
+    ((firstLine.match(/\\t/g) || []).length > (firstLine.match(/,/g) || []).length ? '\\t' : ',');
+  const rows = [];
+  let row = [], cell = '', quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === '"' && quoted && text[i + 1] === '"') { cell += '"'; i++; }
+    else if (ch === '"') quoted = !quoted;
+    else if (ch === delimiter && !quoted) { row.push(cell); cell = ''; }
+    else if ((ch === '\\n' || ch === '\\r') && !quoted) {
+      row.push(cell); cell = '';
+      if (row.some(x => String(x).trim())) rows.push(row);
+      row = [];
+      if (ch === '\\r' && text[i + 1] === '\\n') i++;
+    } else cell += ch;
+  }
+  row.push(cell);
+  if (row.some(x => String(x).trim())) rows.push(row);
+  if (rows.length < 2) return [];
+  const headers = rows[0].map(x => String(x).trim().replace(/^\\uFEFF/, '').toLowerCase());
+  const find = (...names) => headers.findIndex(x => names.includes(x));
+  const ui = find('url', 'website', 'origin', 'site', 'hostname');
+  const li = find('username', 'user name', 'login', 'user', 'email');
+  const pi = find('password', 'pass');
+  if (ui < 0 || li < 0 || pi < 0) return [];
+  return rows.slice(1).map(r => {
+    const raw = String(r[ui] || '').trim();
+    const username = String(r[li] || '').trim().slice(0, 512);
+    const password = String(r[pi] || '');
+    try {
+      const url = new URL(/^https?:\\/\\//i.test(raw) ? raw : 'https://' + raw);
+      if (url.protocol !== 'https:' || !password || password.length > 4096) return null;
+      return { origin: url.origin, username, password };
+    } catch (_) { return null; }
+  }).filter(Boolean);
+}
 function validPasswordOrigin(value) {
   try {
     const u = new URL(value);
     return u.protocol === 'https:' && u.origin === value;
   } catch (e) { return false; }
 }
+ipcMain.handle('password-import', async (e) => {
+  if (!win || e.sender !== win.webContents) return { ok: false, error: 'Нет доступа' };
+  try {
+    const picked = await dialog.showOpenDialog(win, {
+      title: 'Импорт паролей Google / Яндекс',
+      properties: ['openFile'],
+      filters: [{ name: 'CSV', extensions: ['csv', 'txt'] }]
+    });
+    if (picked.canceled || !picked.filePaths[0]) return { ok: false, canceled: true };
+    const text = fs.readFileSync(picked.filePaths[0], 'utf8');
+    const imported = parsePasswordCsv(text);
+    if (!imported.length) return { ok: false, error: 'Не удалось распознать CSV: нужны столбцы URL, username и password' };
+    const items = readPasswords();
+    let added = 0, updated = 0;
+    for (const incoming of imported) {
+      const index = items.findIndex(x => x.origin === incoming.origin && x.username === incoming.username);
+      const item = { id: index >= 0 ? items[index].id : crypto.randomUUID(), ...incoming };
+      if (index >= 0) { items[index] = item; updated++; } else { items.unshift(item); added++; }
+    }
+    writePasswords(items);
+    return { ok: true, added, updated };
+  } catch (err) {
+    return { ok: false, error: err.message || 'Ошибка импорта' };
+  }
+});
 ipcMain.handle('password-list', (e) => {
   if (!win || e.sender !== win.webContents) return [];
   return readPasswords().map(({ id, origin, username }) => ({ id, origin, username }));
