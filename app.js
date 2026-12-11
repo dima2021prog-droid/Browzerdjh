@@ -63,7 +63,7 @@ let homeLinks = store.get('homeLinks', [
   { label: 'Wikipedia', url: 'https://ru.wikipedia.org', icon: 'W' },
   { label: 'DuckDuckGo', url: 'https://duckduckgo.com', icon: 'D' }
 ]);
-let homePrefs = store.get('homePrefs', { background: '#000000', accent: '#e8202a', clockColor: '#75f3ef', clockSize: 120, clockFormat: '24', showClock: true, showDate: true });
+let homePrefs = store.get('homePrefs', { background: '#000000', accent: '#e8202a', clockColor: '#ffffff', clockSize: 120, clockFormat: '24', showClock: true, showDate: true });
 let homePresets = store.get('homePresets', []);
 let nextTab = 1;
 const dls = new Map();
@@ -219,7 +219,7 @@ function applyHomePrefs() {
   document.documentElement.style.setProperty('--home-bg', homePrefs.background || '#000000');
   document.documentElement.style.setProperty('--red', homePrefs.accent || '#e8202a');
   $('#clock').style.display = homePrefs.showClock ? '' : 'none';
-  $('#clock').style.color = homePrefs.clockColor || '#75f3ef';
+  $('#clock').style.color = homePrefs.clockColor || '#ffffff';
   $('#clock').style.fontSize = Math.max(64, Math.min(220, Number(homePrefs.clockSize) || 120)) + 'px';
   $('#date').style.display = homePrefs.showDate ? '' : 'none';
   $('#home').style.background = homePrefs.background || '#000000';
@@ -300,7 +300,7 @@ function showHomeSettings() {
     ac.appendChild(acInput); body.appendChild(ac);
     const clockColorRow = el('div', 'row');
     const clockColorLabel = el('div', 'n'); clockColorLabel.textContent = 'Цвет часов';
-    const clockColorInput = el('input'); clockColorInput.type = 'color'; clockColorInput.value = homePrefs.clockColor || '#75f3ef';
+    const clockColorInput = el('input'); clockColorInput.type = 'color'; clockColorInput.value = homePrefs.clockColor || '#ffffff';
     clockColorInput.addEventListener('input', () => { homePrefs.clockColor = clockColorInput.value; store.set('homePrefs', homePrefs); applyHomePrefs(); });
     clockColorRow.append(clockColorLabel, clockColorInput); body.appendChild(clockColorRow);
 
