@@ -1,6 +1,15 @@
 const { contextBridge, ipcRenderer } = require('electron');
+const path = require('path');
+const { pathToFileURL } = require('url');
 
 contextBridge.exposeInMainWorld('api', {
+  webviewPreloadPath: pathToFileURL(path.join(__dirname, 'webview-preload.js')).href,
+  passwordList: () => ipcRenderer.invoke('password-list'),
+  passwordSave: (data) => ipcRenderer.invoke('password-save', data),
+  passwordDelete: (id) => ipcRenderer.invoke('password-delete', id),
+  passwordCopy: (id) => ipcRenderer.invoke('password-copy', id),
+  passwordFill: (webContentsId, origin, username) => ipcRenderer.invoke('password-fill', webContentsId, origin, username),
+  passwordImport: () => ipcRenderer.invoke('password-import'),
   onDownload: (cb) => ipcRenderer.on('dl', (e, d) => cb(d)),
   onDownloadRemoved: (cb) => ipcRenderer.on('dl-removed', (e, id) => cb(id)),
   onBlocked: (cb) => ipcRenderer.on('blocked', (e, n) => cb(n)),
