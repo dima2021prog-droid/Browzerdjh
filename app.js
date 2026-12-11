@@ -63,7 +63,7 @@ let homeLinks = store.get('homeLinks', [
   { label: 'Wikipedia', url: 'https://ru.wikipedia.org', icon: 'W' },
   { label: 'DuckDuckGo', url: 'https://duckduckgo.com', icon: 'D' }
 ]);
-let homePrefs = store.get('homePrefs', { background: '#000000', accent: '#e8202a', showClock: true, showDate: true });
+let homePrefs = store.get('homePrefs', { background: '#000000', accent: '#e8202a', clockColor: '#75f3ef', clockSize: 120, clockFormat: '24', showClock: true, showDate: true });
 let homePresets = store.get('homePresets', []);
 let nextTab = 1;
 const dls = new Map();
@@ -219,6 +219,8 @@ function applyHomePrefs() {
   document.documentElement.style.setProperty('--home-bg', homePrefs.background || '#000000');
   document.documentElement.style.setProperty('--red', homePrefs.accent || '#e8202a');
   $('#clock').style.display = homePrefs.showClock ? '' : 'none';
+  $('#clock').style.color = homePrefs.clockColor || '#75f3ef';
+  $('#clock').style.fontSize = Math.max(64, Math.min(220, Number(homePrefs.clockSize) || 120)) + 'px';
   $('#date').style.display = homePrefs.showDate ? '' : 'none';
   $('#home').style.background = homePrefs.background || '#000000';
 }
@@ -296,6 +298,26 @@ function showHomeSettings() {
     const acInput = el('input'); acInput.type = 'color'; acInput.value = homePrefs.accent || '#e8202a';
     acInput.addEventListener('input', () => { homePrefs.accent = acInput.value; store.set('homePrefs', homePrefs); applyHomePrefs(); });
     ac.appendChild(acInput); body.appendChild(ac);
+    const clockColorRow = el('div', 'row');
+    const clockColorLabel = el('div', 'n'); clockColorLabel.textContent = 'Цвет часов';
+    const clockColorInput = el('input'); clockColorInput.type = 'color'; clockColorInput.value = homePrefs.clockColor || '#75f3ef';
+    clockColorInput.addEventListener('input', () => { homePrefs.clockColor = clockColorInput.value; store.set('homePrefs', homePrefs); applyHomePrefs(); });
+    clockColorRow.append(clockColorLabel, clockColorInput); body.appendChild(clockColorRow);
+
+    const clockSizeRow = el('div', 'row');
+    const clockSizeLabel = el('div', 'n'); clockSizeLabel.textContent = 'Размер часов: ' + (homePrefs.clockSize || 120) + ' px';
+    const clockSizeInput = el('input'); clockSizeInput.type = 'range'; clockSizeInput.min = '64'; clockSizeInput.max = '220'; clockSizeInput.step = '4'; clockSizeInput.value = homePrefs.clockSize || 120;
+    clockSizeInput.addEventListener('input', () => { homePrefs.clockSize = Number(clockSizeInput.value); clockSizeLabel.textContent = 'Размер часов: ' + homePrefs.clockSize + ' px'; store.set('homePrefs', homePrefs); applyHomePrefs(); });
+    clockSizeRow.append(clockSizeLabel, clockSizeInput); body.appendChild(clockSizeRow);
+
+    const clockFormatRow = el('div', 'row');
+    const clockFormatLabel = el('div', 'n'); clockFormatLabel.textContent = 'Формат времени';
+    const clockFormatSelect = el('select');
+    [['24','24 часа'],['12','12 часов']].forEach(([value,label]) => { const option = el('option'); option.value = value; option.textContent = label; clockFormatSelect.appendChild(option); });
+    clockFormatSelect.value = homePrefs.clockFormat || '24';
+    clockFormatSelect.addEventListener('change', () => { homePrefs.clockFormat = clockFormatSelect.value; store.set('homePrefs', homePrefs); tick(); });
+    clockFormatRow.append(clockFormatLabel, clockFormatSelect); body.appendChild(clockFormatRow);
+
     [['showClock', 'Показывать часы'], ['showDate', 'Показывать дату']].forEach(([key, label]) => {
       const row = el('div', 'row'); const check = el('input'); check.type = 'checkbox'; check.checked = !!homePrefs[key];
       check.addEventListener('change', () => { homePrefs[key] = check.checked; store.set('homePrefs', homePrefs); applyHomePrefs(); });
@@ -903,7 +925,7 @@ function updateBlockedText() {
 
 function tick() {
   const d = new Date();
-  $('#clock').textContent = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  $('#clock').textContent = homePrefs.clockFormat === '12' ? d.toLocaleTimeString('ru-RU', { hour: 'numeric', minute: '2-digit', hour12: true }) : String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
   $('#date').textContent = d.toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
 }
 
