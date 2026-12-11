@@ -1013,6 +1013,7 @@ window.api.onDownloadRemoved((id) => {
 
 window.api.setBlock(blockOn);
 updateBlockedText();
+$('#clockSettings').addEventListener('click', showHomeSettings);
 $('#weatherCity').addEventListener('click', chooseWeatherCity);
 $('#weatherRefresh').addEventListener('click', loadWeather);
 loadWeather();
