@@ -287,27 +287,31 @@ function writePasswords(items) {
   fs.renameSync(temp, file);
 }
 function parsePasswordCsv(text) {
-  const firstLine = String(text).replace(/^\\uFEFF/, '').split(/\\r?\\n/, 1)[0] || '';
-  const delimiter = (firstLine.match(/;/g) || []).length > (firstLine.match(/,/g) || []).length ? ';' :
-    ((firstLine.match(/\\t/g) || []).length > (firstLine.match(/,/g) || []).length ? '\\t' : ',');
+  const clean = String(text).replace(/^\uFEFF/, '');
+  const firstLine = clean.split(/\r?\n/, 1)[0] || '';
+  const commaCount = (firstLine.match(/,/g) || []).length;
+  const semicolonCount = (firstLine.match(/;/g) || []).length;
+  const tabCount = (firstLine.match(/\t/g) || []).length;
+  const delimiter = semicolonCount > commaCount && semicolonCount >= tabCount ? ';' :
+    (tabCount > commaCount ? '\t' : ',');
   const rows = [];
   let row = [], cell = '', quoted = false;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (ch === '"' && quoted && text[i + 1] === '"') { cell += '"'; i++; }
+  for (let i = 0; i < clean.length; i++) {
+    const ch = clean[i];
+    if (ch === '"' && quoted && clean[i + 1] === '"') { cell += '"'; i++; }
     else if (ch === '"') quoted = !quoted;
     else if (ch === delimiter && !quoted) { row.push(cell); cell = ''; }
-    else if ((ch === '\\n' || ch === '\\r') && !quoted) {
+    else if ((ch === '\n' || ch === '\r') && !quoted) {
       row.push(cell); cell = '';
       if (row.some(x => String(x).trim())) rows.push(row);
       row = [];
-      if (ch === '\\r' && text[i + 1] === '\\n') i++;
+      if (ch === '\r' && clean[i + 1] === '\n') i++;
     } else cell += ch;
   }
   row.push(cell);
   if (row.some(x => String(x).trim())) rows.push(row);
   if (rows.length < 2) return [];
-  const headers = rows[0].map(x => String(x).trim().replace(/^\\uFEFF/, '').toLowerCase());
+  const headers = rows[0].map(x => String(x).trim().replace(/^\uFEFF/, '').toLowerCase());
   const find = (...names) => headers.findIndex(x => names.includes(x));
   const ui = find('url', 'website', 'origin', 'site', 'hostname');
   const li = find('username', 'user name', 'login', 'user', 'email');
@@ -318,7 +322,7 @@ function parsePasswordCsv(text) {
     const username = String(r[li] || '').trim().slice(0, 512);
     const password = String(r[pi] || '');
     try {
-      const url = new URL(/^https?:\\/\\//i.test(raw) ? raw : 'https://' + raw);
+      const url = new URL(/^https?:\/\//i.test(raw) ? raw : 'https://' + raw);
       if (url.protocol !== 'https:' || !password || password.length > 4096) return null;
       return { origin: url.origin, username, password };
     } catch (_) { return null; }
