@@ -62,8 +62,8 @@ webview.on { visibility: visible; pointer-events: auto; }
 #home.on { display: flex; }
 .brand { font-size: 12px; letter-spacing: .25em; color: var(--sub); }
 .center { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; }
-#clock { font-size: 96px; font-weight: 300; line-height: 1; letter-spacing: 2px; }
-#date { margin-top: 8px; font-size: 15px; color: var(--sub); letter-spacing: .08em; text-transform: capitalize; }
+#clock { font-size: 120px; font-weight: 300; line-height: 1; letter-spacing: -5px; color: #75f3ef; text-shadow: 0 0 24px rgba(117,243,239,.22); }
+#date { margin-top: 0; margin-bottom: 20px; font-size: 22px; color: #75f3ef; letter-spacing: .03em; text-transform: capitalize; font-weight: 600; }
 .weather { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 9px; max-width: 760px; margin: 15px auto 22px; color: #d7d7d7; font-size: 13px; line-height: 1.5; }
 .weather button { border: 1px solid var(--stroke); border-radius: 16px; padding: 5px 10px; background: #111; color: #ddd; cursor: pointer; }
 .weather button:hover { border-color: var(--red); color: #fff; }
