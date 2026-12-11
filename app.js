@@ -63,7 +63,9 @@ let homeLinks = store.get('homeLinks', [
   { label: 'Wikipedia', url: 'https://ru.wikipedia.org', icon: 'W' },
   { label: 'DuckDuckGo', url: 'https://duckduckgo.com', icon: 'D' }
 ]);
-let homePrefs = store.get('homePrefs', { background: '#000000', accent: '#e8202a', clockColor: '#ffffff', clockSize: 120, clockFormat: '24', showClock: true, showDate: true });
+let homePrefs = store.get('homePrefs', { background: '#000000', accent: '#e8202a', clockColor: '#ffffff', clockSize: 220, clockFormat: '24', showClock: true, showDate: true });
+// Переносим старый размер часов по умолчанию на крупный размер из нового оформления.
+if (Number(homePrefs.clockSize) === 120) { homePrefs.clockSize = 220; store.set('homePrefs', homePrefs); }
 let homePresets = store.get('homePresets', []);
 let nextTab = 1;
 const dls = new Map();
@@ -220,7 +222,7 @@ function applyHomePrefs() {
   document.documentElement.style.setProperty('--red', homePrefs.accent || '#e8202a');
   $('#clock').style.display = homePrefs.showClock ? '' : 'none';
   $('#clock').style.color = homePrefs.clockColor || '#ffffff';
-  $('#clock').style.fontSize = Math.max(64, Math.min(220, Number(homePrefs.clockSize) || 120)) + 'px';
+  $('#clock').style.fontSize = Math.max(64, Math.min(300, Number(homePrefs.clockSize) || 220)) + 'px';
   $('#date').style.display = homePrefs.showDate ? '' : 'none';
   $('#home').style.background = homePrefs.background || '#000000';
 }
@@ -305,8 +307,8 @@ function showHomeSettings() {
     clockColorRow.append(clockColorLabel, clockColorInput); body.appendChild(clockColorRow);
 
     const clockSizeRow = el('div', 'row');
-    const clockSizeLabel = el('div', 'n'); clockSizeLabel.textContent = 'Размер часов: ' + (homePrefs.clockSize || 120) + ' px';
-    const clockSizeInput = el('input'); clockSizeInput.type = 'range'; clockSizeInput.min = '64'; clockSizeInput.max = '220'; clockSizeInput.step = '4'; clockSizeInput.value = homePrefs.clockSize || 120;
+    const clockSizeLabel = el('div', 'n'); clockSizeLabel.textContent = 'Размер часов: ' + (homePrefs.clockSize || 220) + ' px';
+    const clockSizeInput = el('input'); clockSizeInput.type = 'range'; clockSizeInput.min = '64'; clockSizeInput.max = '300'; clockSizeInput.step = '4'; clockSizeInput.value = homePrefs.clockSize || 220;
     clockSizeInput.addEventListener('input', () => { homePrefs.clockSize = Number(clockSizeInput.value); clockSizeLabel.textContent = 'Размер часов: ' + homePrefs.clockSize + ' px'; store.set('homePrefs', homePrefs); applyHomePrefs(); });
     clockSizeRow.append(clockSizeLabel, clockSizeInput); body.appendChild(clockSizeRow);
 
