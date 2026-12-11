@@ -115,6 +115,38 @@ function updateStar() {
 /* ---------- вкладки ---------- */
 function wire(tab) {
   const v = tab.view;
+  v.addEventListener('ipc-message', async (e) => {
+    if (e.channel === 'password-candidate') {
+      const data = e.args && e.args[0];
+      let origin = '';
+      try { origin = new URL(v.getURL()).origin; } catch (err) { return; }
+      if (!origin.startsWith('https://') || !data || typeof data.password !== 'string') return;
+      const username = String(data.username || '').slice(0, 512);
+      if (!window.confirm('Сохранить пароль для ' + origin + '?\\nЛогин: ' + (username || 'не определён'))) return;
+      const result = await window.api.passwordSave({ origin, username, password: data.password });
+      toast(result && result.ok ? 'Пароль сохранён в зашифрованном хранилище' : (result.error || 'Не удалось сохранить пароль'));
+    } else if (e.channel === 'password-fill-request') {
+      const now = Date.now();
+      if (tab.passwordPromptAt && now - tab.passwordPromptAt < 2500) return;
+      tab.passwordPromptAt = now;
+      let origin = '';
+      try { origin = new URL(v.getURL()).origin; } catch (err) { return; }
+      if (!origin.startsWith('https://')) return;
+      const entries = (await window.api.passwordList()).filter(x => x.origin === origin);
+      if (!entries.length) return;
+      let selected = entries[0];
+      if (entries.length > 1) {
+        const requested = window.prompt('Для ' + origin + ' сохранены логины:\\n' +
+          entries.map(x => x.username).join('\\n') + '\\n\\nВведите нужный логин:');
+        if (requested === null) return;
+        selected = entries.find(x => x.username === requested);
+        if (!selected) return;
+      }
+      if (!window.confirm('Заполнить сохранённые данные для ' + selected.username + ' на ' + origin + '?')) return;
+      const ok = await window.api.passwordFill(v.getWebContentsId(), origin, selected.username);
+      if (!ok) toast('Не удалось заполнить данные');
+    }
+  });
   v.addEventListener('dom-ready', () => { tab.ready = true; updateNav(); });
   v.addEventListener('page-title-updated', (e) => { tab.title = e.title; renderTabs(); });
   const nav = (url) => {
@@ -281,6 +313,7 @@ function restoreClosedTab() {
 
 function newTab(url) {
   const view = document.createElement('webview');
+  view.setAttribute('preload', window.api.webviewPreloadPath);
   // Разрешаем сайтам открывать ссылки в новых окнах; main.js перенаправляет их в новые вкладки.
   view.setAttribute('allowpopups', '');
   $('#views').appendChild(view);
@@ -496,6 +529,7 @@ function buildMenu() {
     ['star', 'Закладки', showBookmarks],
     ['plus', 'В закладки', toggleBookmark],
     ['clock', 'История', showHistory],
+    ['copy', 'Пароли', showPasswords],
     ['search', 'Поиск', openFind],
     ['copy', 'Копировать', copyUrl],
     ['trash', 'Очистить', clearAll],
@@ -609,6 +643,54 @@ function listDrawer(title, key, withClear) {
   }, extra);
 }
 function showBookmarks() { listDrawer('Закладки', 'bookmarks', false); }
+async function showPasswords() {
+  const extra = el('button', 'dtext');
+  extra.textContent = 'Импорт CSV';
+  extra.addEventListener('click', async () => {
+    const result = await window.api.passwordImport();
+    if (result && result.ok) {
+      toast('Импортировано: ' + result.added + ', обновлено: ' + result.updated);
+      if (drawerRender) drawerRender();
+    } else if (result && !result.canceled) toast(result.error || 'Не удалось импортировать');
+  });
+  openDrawer('Менеджер паролей', (body) => {
+    window.api.passwordList().then((items) => {
+      if (!$('#drawer').classList.contains('on') || $('#drawer .dt').textContent !== 'Менеджер паролей') return;
+      body.innerHTML = '';
+      if (!items.length) {
+        const empty = el('div', 'empty');
+        empty.textContent = 'Сохранённых паролей пока нет. При входе на HTTPS-сайт браузер предложит сохранить пароль.';
+        body.appendChild(empty);
+        return;
+      }
+      items.forEach((item) => {
+        const row = el('div', 'row');
+        const name = el('div', 'n');
+        name.textContent = item.origin;
+        const login = el('div', 'i');
+        login.textContent = item.username || 'Логин не указан';
+        const actions = el('div', 'btns');
+        actions.appendChild(pbtn('Копировать пароль', true, async () => {
+          const ok = await window.api.passwordCopy(item.id);
+          toast(ok ? 'Пароль скопирован' : 'Не удалось скопировать пароль');
+        }));
+        actions.appendChild(pbtn('Удалить', false, async () => {
+          await window.api.passwordDelete(item.id);
+          toast('Запись удалена');
+          showPasswords();
+        }));
+        row.append(name, login, actions);
+        body.appendChild(row);
+      });
+    }).catch(() => {
+      const error = el('div', 'empty');
+      error.textContent = 'Не удалось открыть хранилище паролей.';
+      body.appendChild(error);
+    });
+  }, extra);
+}
+
+
 function showHistory() { listDrawer('История', 'history', true); }
 
 /* ---------- загрузки ---------- */
