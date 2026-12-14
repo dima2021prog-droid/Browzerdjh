@@ -5,9 +5,11 @@ const fs = require('fs');
 nativeTheme.themeSource = 'dark';
 
 // обычный «браузерный» user-agent без слова Electron
-app.userAgentFallback = app.userAgentFallback
-  .replace(/\s*Electron\/\S+/i, '')
-  .replace(/\s*dark-browser\/\S+/i, '');
+if (typeof app.userAgentFallback === 'string') {
+  app.userAgentFallback = app.userAgentFallback
+    .replace(/\s*Electron\/\S+/i, '')
+    .replace(/\s*dark-browser\/\S+/i, '');
+}
 
 let win = null;
 let blockOn = true;
@@ -248,11 +250,19 @@ app.on('web-contents-created', (e, contents) => {
   }
 });
 
-app.whenReady().then(async () => {
+app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
   attach(session.defaultSession);
-  await loadSaved();
+
+  // Показываем окно сразу: неисправное расширение не должно мешать запуску.
   createWindow();
+
+  // Расширения загружаются в фоне, после открытия окна.
+  loadSaved().catch((err) => console.error('Не удалось загрузить расширения:', err));
+}).catch((err) => {
+  console.error('Ошибка запуска Dark Browser:', err);
+  dialog.showErrorBox('Dark Browser — ошибка запуска', err && err.message ? err.message : String(err));
+  app.quit();
 });
 
 app.on('window-all-closed', () => app.quit());
