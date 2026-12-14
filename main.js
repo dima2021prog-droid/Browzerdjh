@@ -248,11 +248,21 @@ app.on('web-contents-created', (e, contents) => {
   }
 });
 
-app.whenReady().then(async () => {
+app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
   attach(session.defaultSession);
-  await loadSaved();
+
+  // Сначала показываем окно, чтобы расширения не задерживали запуск браузера.
   createWindow();
+
+  // Восстанавливаем расширения уже после отображения интерфейса.
+  if (win) {
+    win.webContents.once('did-finish-load', () => {
+      setTimeout(() => {
+        loadSaved().catch((err) => console.log('extensions startup failed:', err.message));
+      }, 1200);
+    });
+  }
 });
 
 app.on('window-all-closed', () => app.quit());
