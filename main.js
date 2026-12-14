@@ -3,6 +3,21 @@ const path = require('path');
 const fs = require('fs');
 
 nativeTheme.themeSource = 'dark';
+app.disableHardwareAcceleration();
+
+function startupLog(message) {
+  try {
+    const file = path.join(app.getPath('userData'), 'startup.log');
+    fs.appendFileSync(file, new Date().toISOString() + ' ' + message + '\\n');
+  } catch (e) { /* logging must never stop startup */ }
+}
+
+process.on('uncaughtException', (err) => {
+  startupLog('UNCAUGHT: ' + (err && err.stack ? err.stack : String(err)));
+});
+process.on('unhandledRejection', (err) => {
+  startupLog('REJECTION: ' + (err && err.stack ? err.stack : String(err)));
+});
 
 // обычный «браузерный» user-agent без слова Electron
 if (typeof app.userAgentFallback === 'string') {
@@ -109,7 +124,14 @@ function createWindow() {
       nodeIntegration: false
     }
   });
-  win.loadFile(path.join(__dirname, 'index.html'));
+  win.webContents.on('render-process-gone', (event, details) => {
+    startupLog('RENDERER_GONE: ' + JSON.stringify(details));
+    dialog.showErrorBox('Dark Browser', 'Окно браузера завершило работу. Подробности: ' + path.join(app.getPath('userData'), 'startup.log'));
+  });
+  win.loadFile(path.join(__dirname, 'index.html')).catch((err) => {
+    startupLog('LOAD_FILE_ERROR: ' + (err && err.stack ? err.stack : String(err)));
+    dialog.showErrorBox('Dark Browser', 'Не удалось открыть интерфейс: ' + err.message);
+  });
   win.webContents.on('before-input-event', (e, input) => {
     if (input.type === 'keyDown' && input.key === 'F12') win.webContents.toggleDevTools();
   });
@@ -251,6 +273,7 @@ app.on('web-contents-created', (e, contents) => {
 });
 
 app.whenReady().then(() => {
+  startupLog('APP_READY');
   Menu.setApplicationMenu(null);
   attach(session.defaultSession);
 
@@ -260,6 +283,7 @@ app.whenReady().then(() => {
   // Расширения загружаются в фоне, после открытия окна.
   loadSaved().catch((err) => console.error('Не удалось загрузить расширения:', err));
 }).catch((err) => {
+  startupLog('STARTUP_ERROR: ' + (err && err.stack ? err.stack : String(err)));
   console.error('Ошибка запуска Dark Browser:', err);
   dialog.showErrorBox('Dark Browser — ошибка запуска', err && err.message ? err.message : String(err));
   app.quit();
