@@ -7,7 +7,7 @@
   "copyright": "Copyright © 2026 Dark Browser",
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --win portable"
+    "dist": "electron-builder --win nsis"
   },
   "devDependencies": {
     "electron": "^31.0.0",
@@ -16,15 +16,27 @@
   "build": {
     "appId": "com.dark.browser",
     "productName": "Dark Browser",
-    "files": ["main.js", "preload.js", "index.html", "style.css", "app.js", "webstore.js", "icon.png"],
+    "files": [
+      "main.js",
+      "preload.js",
+      "index.html",
+      "style.css",
+      "app.js",
+      "webstore.js",
+      "icon.png"
+    ],
     "win": {
-      "target": "portable",
+      "target": "nsis",
       "icon": "icon.ico",
-      "signAndEditExecutable": true,
+      "signAndEditExecutable": false,
       "legalTrademarks": "Dark Browser"
     },
-    "portable": {
-      "artifactName": "DarkBrowser.exe"
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "artifactName": "DarkBrowser-Setup.exe"
     }
   }
 }
